@@ -4,7 +4,6 @@
 
 import argparse
 import time
-from typing import Optional
 
 import serial
 
@@ -14,7 +13,7 @@ from databus import DataBusClient
 BAUD_RATE = 9600  # Baud rate (can be adjusted based on your device)
 
 
-def ping(ser: object) -> Optional[int]:
+def ping(ser: object) -> int | None:
     ser.write(b'\b0x01')
     # Read data from the serial port
     data = ser.read(ser.in_waiting)
