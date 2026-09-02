@@ -81,7 +81,6 @@ def generate_launch_description():
             name='mpu9250',
             output='screen',
             parameters=[mpu9250_config],
-            remappings=[('/imu', '/imu/data')],
         ),
         _include('navigation', 'nav2_stack.launch.py', {'use_sim_time': 'false'}),
         _include(
