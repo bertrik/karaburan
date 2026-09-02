@@ -23,3 +23,5 @@ def test_bringup_owns_production_orchestration_and_calibration():
     assert "package='tempreader'" in instruments
     assert "'navigation': [" in storage
     assert 'frame_id: imu_link' in imu
+    assert 'magnetometer_enabled: false' in imu
+    assert 'madgwick_use_mag: false' in imu
