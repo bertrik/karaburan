@@ -11,6 +11,7 @@ SYSTEMD_DIR = Path("/etc/systemd/system")
 SCRIPTS = [
     "gpsreader.py",
     "sonar.py",
+    "ecreader.py",
     "tempreader.py",
 ]
 
