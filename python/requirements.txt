@@ -1,6 +1,6 @@
 pyserial==3.5
-paho-mqtt~=2.1.0
-pyudev==0.24.3
+paho-mqtt~=2.2.0
+pyudev~=0.24.5
 bleak~=1.1.1
 pycryptodome~=3.23.0
 
