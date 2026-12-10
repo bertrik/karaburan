@@ -8,3 +8,4 @@ ros_ws/install/*
 ros_ws/src/build/*
 ros_ws/src/install/*
 ros_ws/**/__py**
+test-results*
