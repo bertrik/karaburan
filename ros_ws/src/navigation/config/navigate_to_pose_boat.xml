@@ -7,7 +7,10 @@
       <Sequence name="NavigatePlannedRoute">
         <ControllerSelector selected_controller="{selected_controller}" default_controller="FollowPath" topic_name="controller_selector"/>
         <PlannerSelector selected_planner="{selected_planner}" default_planner="GridBased" topic_name="planner_selector"/>
-        <ComputePathToPose goal="{goal}" path="{path}" planner_id="{selected_planner}" error_code_id="{compute_path_error_code}"/>
+        <Fallback name="PlanForwardBeforeReversing">
+          <ComputePathToPose goal="{goal}" path="{path}" planner_id="{selected_planner}" error_code_id="{compute_path_error_code}"/>
+          <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased" server_name="/close_quarters/compute_path_to_pose" error_code_id="{compute_path_error_code}"/>
+        </Fallback>
         <FollowPath path="{path}" controller_id="{selected_controller}" error_code_id="{follow_path_error_code}"/>
       </Sequence>
       <!-- Planner failure at a blocked start is itself enough reason to enter

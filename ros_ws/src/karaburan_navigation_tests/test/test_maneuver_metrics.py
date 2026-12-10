@@ -125,6 +125,18 @@ def test_island_plan_requires_one_smooth_side_without_a_cusp():
     assert not failed['checks']['planner_monotonic']
     assert not failed['checks']['planner_no_cusps']
 
+    heading = math.atan2(route[1]['y'], route[1]['x'])
+    aligned = planner_island_report(
+        route, (0.0, 0.0), (20.0, 0.0), (8.0, 0.0), 2.5, start_yaw=heading)
+    assert aligned['passed']
+    wrong_bow = planner_island_report(
+        route, (0.0, 0.0), (20.0, 0.0), (8.0, 0.0), 2.5,
+        start_yaw=heading + math.pi)
+    assert not wrong_bow['checks']['planner_departure_course']
+    wrong_start = planner_island_report(
+        route, (-0.5, 0.0), (20.0, 0.0), (8.0, 0.0), 2.5, start_yaw=heading)
+    assert not wrong_start['checks']['planner_start_matches']
+
 
 def test_open_obstacle_requires_a_forward_detour_and_rejects_reverse():
     passing = [

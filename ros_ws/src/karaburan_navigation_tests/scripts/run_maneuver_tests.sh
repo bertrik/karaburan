@@ -92,9 +92,11 @@ for scenario in "${scenarios[@]}"; do
   while (( SECONDS < ready_deadline )); do
     controller_state="$(timeout 8s ros2 lifecycle get /controller_server 2>/dev/null || true)"
     navigator_state="$(timeout 8s ros2 lifecycle get /bt_navigator 2>/dev/null || true)"
+    close_quarters_state="$(timeout 8s ros2 lifecycle get /close_quarters/planner_server 2>/dev/null || true)"
     if timeout 8s ros2 topic list 2>/dev/null | grep -q '^/odometry/filtered$' \
         && [[ "$controller_state" == *'active [3]'* ]] \
-        && [[ "$navigator_state" == *'active [3]'* ]]; then
+        && [[ "$navigator_state" == *'active [3]'* ]] \
+        && [[ "$close_quarters_state" == *'active [3]'* ]]; then
       ready=true
       break
     fi

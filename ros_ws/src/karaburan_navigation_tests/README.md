@@ -87,6 +87,18 @@ workspace and creates exactly one flat directory there named
 JSON traces, and plain-text logs. No result subdirectories are created. A
 failing test or missing result makes the command exit with status `1`.
 
+If repeated simulator launches report Fast DDS shared-memory errors or lose a
+lifecycle service response, run with UDP transport:
+
+```bash
+FASTDDS_BUILTIN_TRANSPORTS=UDPv4 bash install/karaburan_navigation_tests/share/karaburan_navigation_tests/scripts/run_simulation_tests.sh
+```
+
+This changes only the test process transport, using the documented
+[Fast DDS transport setting](https://fast-dds.docs.eprosima.com/en/2.14.x/fastdds/env_vars/env_vars.html).
+Keep the failed startup log when retrying; a startup without a recorded
+trajectory is not evidence that a navigation scenario passed.
+
 ## Scenarios and gates
 
 The report separates three layers so a propulsion defect cannot be mistaken
@@ -111,7 +123,10 @@ for a route-planning defect:
   direction. Failed planner requests retain their diagnostics while the other
   headings continue to run.
 - `planner_island`: plans a smooth, forward-only route around a 2.5-metre
-  island and rejects loops, cusps, side changes, and excessive detours.
+  island and rejects loops, cusps, side changes, and excessive detours. The
+  actual starting position and bow course are passed to the planner and
+  checked against the returned departure. Course steps must remain within
+  15 degrees over the existing 0.50-metre measurement spans.
 - `island_navigation`: sails that island route and checks endpoint,
   cross-track error, forward-only motion, efficiency, and heel angle.
 - `open_obstacle_port` and `open_obstacle_starboard`: mirrored isolated blocks
@@ -152,6 +167,19 @@ a false wall, including in the nominally empty-water planning tests. Recovery
 preserves obstacle cells; ordinary scan raytracing clears observed free water.
 Final bow alignment uses a bounded on-the-spot rotation and a progress checker
 that counts angular movement as well as translation.
+
+Global planning first tries a two-metre forward turning radius on a 0.10-metre
+grid with 100 heading bins. If that geometry cannot find a route, the behaviour
+tree tries the one-metre `/close_quarters/compute_path_to_pose` forward
+planner before reverse recovery. That fallback retains the previous
+0.20-metre search grid and 72 heading bins in a separate planner process:
+Smac Hybrid [shares static search tables between plugins in one process](
+https://github.com/ros-navigation/navigation2/blob/jazzy/nav2_smac_planner/src/node_hybrid.cpp#L34-L41).
+Both planners preserve their collision-checked primitives; the
+post-smoother is disabled. This keeps broad island routes compatible with
+tighter departures beside a quay or block. The finer global grid uses four
+times as many cells as the previous 0.20-metre grid; runtime and memory on the
+Pi 3 still need hardware measurement, including the second planner process.
 
 ## CI policy
 

@@ -269,7 +269,7 @@ def planner_direct_report(points, start, goal):
     })
 
 
-def planner_island_report(points, start, goal, island, radius):
+def planner_island_report(points, start, goal, island, radius, start_yaw=None):
     """Require one smooth, forward route around a known island."""
     if len(points) < 2:
         return _report(False, {'plan_available': False})
@@ -318,7 +318,15 @@ def planner_island_report(points, start, goal, island, radius):
         'planner_reasonable_length': planned_distance <= direct_distance * 1.35,
         'planner_goal_reached': end_error <= 0.25,
     }
+    departure_metrics = {}
+    if start_yaw is not None:
+        departure = departure_course_report(points, start_yaw)
+        checks.update(departure['checks'])
+        checks['planner_start_matches'] = math.hypot(
+            points[0]['x'] - start[0], points[0]['y'] - start[1]) <= 0.30
+        departure_metrics = departure['metrics']
     return _report(all(checks.values()), checks, {
+        **departure_metrics,
         'direct_distance': direct_distance,
         'planned_distance': planned_distance,
         'length_ratio': planned_distance / direct_distance,
@@ -328,6 +336,9 @@ def planner_island_report(points, start, goal, island, radius):
         'cusp_count': _cusp_count(points),
         'maximum_heading_step': (
             max(abs(step) for step in heading_steps) if heading_steps else 0.0),
+        'maximum_heading_step_degrees': (
+            math.degrees(max(abs(step) for step in heading_steps))
+            if heading_steps else 0.0),
         'end_error': end_error,
     })
 

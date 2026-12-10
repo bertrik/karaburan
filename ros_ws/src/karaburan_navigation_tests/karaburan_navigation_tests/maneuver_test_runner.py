@@ -475,6 +475,8 @@ def planner_island(node):
         for pose in path.poses
     ]
     node.markers = [
+        {'x': start.pose.position.x, 'y': start.pose.position.y,
+         'label': f'start bow {math.degrees(yaw):.1f} deg'},
         {'x': island[0], 'y': island[1], 'radius': radius,
          'label': 'island'},
         {'x': goal_pose.pose.position.x, 'y': goal_pose.pose.position.y,
@@ -486,6 +488,7 @@ def planner_island(node):
         (goal_pose.pose.position.x, goal_pose.pose.position.y),
         island,
         radius,
+        start_yaw=yaw,
     )
     report['metrics']['global_costmap'] = node.costmap_metrics()
     return report

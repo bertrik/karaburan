@@ -12,11 +12,11 @@
       tolerance: 0.25
       allow_unknown: true
       motion_model_for_search: "DUBIN"
-      angle_quantization_bins: 72
+      angle_quantization_bins: 100
       allow_primitive_interpolation: true
-      # Forward differential-thrust steering can turn more tightly than the
-      # deliberate 2 m reverse recovery arc configured separately.
-      minimum_turning_radius: 1.0
+      # Prefer broad forward arcs over abrupt primitive transitions. Reverse
+      # recovery retains its separate 2 m manoeuvring radius.
+      minimum_turning_radius: 2.0
       analytic_expansion_max_length: 40.0
       analytic_expansion_ratio: 3.5
       max_planning_time: 5.0
@@ -24,8 +24,7 @@
       change_penalty: 0.0
       retrospective_penalty: 0.0
       cost_penalty: 2.0
-      # Keep the SE2 search boundary poses: unconstrained positional
-      # smoothing can move the start and discard its heading constraint.
+      # Preserve collision-checked primitives and their boundary headings.
       smooth_path: false
 
 /global_costmap:
@@ -36,10 +35,8 @@
       rolling_window: true
       width: 100
       height: 100
-      # A 0.5 m cell is as long as the boat and can represent a one-metre
-      # obstacle with only a handful of lethal cells. 0.2 m keeps the global
-      # map small enough for a Pi 3 while preserving a collision-free lane.
-      resolution: 0.2
+      # Resolve the hull and forward arcs without coarse heading transitions.
+      resolution: 0.1
       transform_tolerance: 0.5
       footprint: "[[0.28, 0.15], [0.28, -0.15], [-0.28, -0.15], [-0.28, 0.15]]"
       footprint_padding: 0.02
