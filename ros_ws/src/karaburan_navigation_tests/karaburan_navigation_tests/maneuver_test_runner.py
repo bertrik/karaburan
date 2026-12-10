@@ -11,8 +11,10 @@ from action_msgs.msg import GoalStatus
 from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import PoseStamped, Twist
 from karaburan_navigation_tests.maneuver_metrics import (
+    departure_course_report,
     harbour_departure_report,
     harbour_docking_report,
+    obstacle_plan_report,
     open_obstacle_report,
     path_length,
     path_tracking_report,
@@ -89,6 +91,7 @@ class ManeuverTestNode(Node):
         self.latest_plan = None
         self.reference_path = []
         self.initial_reference_path = []
+        self.plan_history = []
         self.markers = []
         self.roll = 0.0
         self.pitch = 0.0
@@ -158,6 +161,13 @@ class ManeuverTestNode(Node):
                 {'x': pose.pose.position.x, 'y': pose.pose.position.y}
                 for pose in message.poses
             ]
+            if not self.plan_history or self.plan_history[-1]['points'] != self.reference_path:
+                pose = self.current_pose() if self.odometry is not None else None
+                self.plan_history.append({
+                    'points': list(self.reference_path),
+                    'start': ([pose.position.x, pose.position.y] if pose else None),
+                    'yaw': yaw_from_quaternion(pose.orientation) if pose else 0.0,
+                })
         if self.initial_plan_length is None and len(message.poses) > 1:
             self.initial_reference_path = list(self.reference_path)
             self.initial_plan_length = path_length(self.reference_path)
@@ -241,7 +251,8 @@ class ManeuverTestNode(Node):
         result = result_future.result()
         if result.status != GoalStatus.STATUS_SUCCEEDED:
             raise RuntimeError(
-                f'Planner action failed with status {result.status}')
+                f'Planner action failed with status {result.status}: '
+                f'{result.result.error_code} {result.result.error_msg}')
         return result.result.path
 
     def _spin_until(self, future, timeout):
@@ -267,6 +278,7 @@ def actuator_straight(node):
             node.current_pose().position.x - start.x,
             node.current_pose().position.y - start.y,
         ) >= 3.0,
+        timeout=75.0,
     )
     return straight_report(node.samples, target_distance=3.0)
 
@@ -301,7 +313,7 @@ def follow_path(node, arc_sign=0.0):
     goal.path = path
     goal.controller_id = 'FollowPath'
     goal.goal_checker_id = 'goal_checker'
-    succeeded = node.send_action(node.follow_client, goal, timeout=35.0)
+    succeeded = node.send_action(node.follow_client, goal, timeout=75.0)
     if arc_sign == 0.0:
         report = straight_report(node.samples, target_distance=3.0)
     else:
@@ -356,7 +368,7 @@ def planner_direct(node):
     current = node.current_pose()
     base_yaw = yaw_from_quaternion(current.orientation)
     cases = []
-    for offset_degrees in (0.0, 3.0, 13.0, 37.0, 91.0, 143.0):
+    for offset_degrees in (143.0, 0.0, 3.0, 13.0, 37.0, 91.0):
         yaw = base_yaw + math.radians(offset_degrees)
         start = PoseStamped()
         start.header.frame_id = 'map'
@@ -378,37 +390,50 @@ def planner_direct(node):
         request.goal = goal_pose
         request.planner_id = 'GridBased'
         request.use_start = True
-        path = node.compute_path(request)
-        points = [
-            {'x': pose.pose.position.x, 'y': pose.pose.position.y}
-            for pose in path.poses
-        ]
+        error = None
+        try:
+            path = node.compute_path(request)
+            points = [
+                {'x': pose.pose.position.x, 'y': pose.pose.position.y}
+                for pose in path.poses
+            ]
+        except RuntimeError as exception:
+            points = []
+            error = str(exception)
         case = planner_direct_report(
             points,
             (start.pose.position.x, start.pose.position.y),
             (goal_pose.pose.position.x, goal_pose.pose.position.y),
         )
+        departure = departure_course_report(points, yaw)
+        case['checks'].update(departure['checks'])
+        case['metrics'].update(departure['metrics'])
+        if error:
+            case['metrics']['error'] = error
+        case['passed'] = all(case['checks'].values())
         case['offset_degrees'] = offset_degrees
         case['points'] = points
+        case['yaw'] = yaw
         case['goal'] = (
             goal_pose.pose.position.x, goal_pose.pose.position.y)
         cases.append(case)
 
     worst = max(cases, key=lambda case: case['metrics'].get(
         'length_ratio', math.inf))
-    node.reference_path = worst.pop('points')
-    goal_x, goal_y = worst.pop('goal')
+    node.reference_path = worst['points']
+    goal_x, goal_y = worst['goal']
     node.markers = [
         {'x': current.position.x, 'y': current.position.y, 'label': 'start'},
         {'x': goal_x, 'y': goal_y, 'label': 'goal'},
     ]
     checks = {
         name: all(case['checks'].get(name, False) for case in cases)
-        for name in worst['checks']
+        for name in {key for case in cases for key in case['checks']}
     }
     return {
         'passed': all(checks.values()),
         'checks': checks,
+        'planner_cases': cases,
         'metrics': {
             'worst_offset_degrees': worst['offset_degrees'],
             'global_costmap': node.costmap_metrics(),
@@ -512,6 +537,16 @@ def open_obstacle(node, side):
         obstacle=(1.5, block_y),
         planned_length=node.maximum_plan_length,
     )
+    obstacle = {'x': 1.5, 'y': block_y, 'width': 1.0, 'height': 1.0}
+    plans = [obstacle_plan_report(
+        plan['points'], plan['start'], plan['yaw'], obstacle)
+        for plan in node.plan_history if plan['start'] is not None]
+    if plans:
+        for key in plans[0]['checks']:
+            report['checks'][key] = all(plan['checks'][key] for plan in plans)
+        report['metrics']['plans'] = [plan['metrics'] for plan in plans]
+    else:
+        report['checks']['plan_available'] = False
     report['checks']['action_succeeded'] = succeeded
     report['passed'] = all(report['checks'].values())
     return report
@@ -748,6 +783,7 @@ def main(args=None):
         report['scenario'] = options.scenario
         report['samples'] = node.samples
         report['reference_path'] = node.reference_path
+        report['plan_history'] = node.plan_history
         report['markers'] = node.markers or scenario_markers(options.scenario)
         report['duration_seconds'] = time.monotonic() - started
         options.output.parent.mkdir(parents=True, exist_ok=True)

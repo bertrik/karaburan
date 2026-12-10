@@ -503,6 +503,7 @@ def _add_water(world, config):
     link = _subelement(model, 'link', attributes={'name': 'water_visual'})
     _subelement(link, 'gravity', 'false')
     visual = _subelement(link, 'visual', attributes={'name': 'water'})
+    _subelement(visual, 'visibility_flags', '1')
     _subelement(visual, 'pose', '0 0 -0.02 0 0 0')
     _add_polyline(visual, config['water_outline'], 0.02)
     _add_material(visual, '0.08 0.32 0.52 0.75', '0.10 0.45 0.70 0.75')

@@ -27,6 +27,10 @@ SCENARIOS = (
     'harbour_dock_straight',
 )
 CHECK_REQUIREMENTS = {
+    'planner_start_matches': 'each plan must begin within 0.30 m of its actual request pose',
+    'planner_obstacle_clearance': 'the complete planned hull sweep must clear the obstacle',
+    'planner_departure_course': (
+        'the first 0.30 metre path chord must be within 20 degrees of the bow'),
     'action_succeeded': 'the ROS action must finish successfully',
     'action_path_endpoint': 'the boat must finish within 0.30 metres of the path endpoint',
     'controller_cross_track': 'cross-track error must stay within 0.35 metres',
@@ -231,8 +235,15 @@ def _bounds(points):
     ys = [float(point['y']) for point in points]
     margin_x = max((max(xs) - min(xs)) * 0.08, 0.25)
     margin_y = max((max(ys) - min(ys)) * 0.08, 0.25)
-    return (min(xs) - margin_x, max(xs) + margin_x,
-            min(ys) - margin_y, max(ys) + margin_y)
+    centre_x = (min(xs) + max(xs)) / 2.0
+    centre_y = (min(ys) + max(ys)) / 2.0
+    # One metre must occupy the same number of pixels on both axes. This
+    # also keeps rotated quay rectangles connected and hull headings true.
+    span_x = max(xs) - min(xs) + 2.0 * margin_x
+    span_y = max(ys) - min(ys) + 2.0 * margin_y
+    scale = min(630.0 / span_x, 310.0 / span_y)
+    return (centre_x - 315.0 / scale, centre_x + 315.0 / scale,
+            centre_y - 155.0 / scale, centre_y + 155.0 / scale)
 
 
 def _svg_points(points, bounds):
@@ -250,6 +261,14 @@ def _write_trajectory_svg(report_root, report):
     samples = report.get('samples', [])
     reference = report.get('reference_path', [])
     markers = report.get('markers', [])
+    if report.get('planner_cases'):
+        selected = next(case for case in report['planner_cases'] if (
+            case['offset_degrees'] == report['metrics']['worst_offset_degrees']))
+        # These are stationary, synthetic planning requests, not a sailed
+        # trace. Draw the requested bow rather than the idle simulator yaw.
+        samples = [{
+            'x': markers[0]['x'], 'y': markers[0]['y'], 'yaw': selected['yaw'],
+        }]
     marker_extents = []
     for marker in markers:
         radius = float(marker.get('radius', 0.0))
@@ -261,7 +280,15 @@ def _write_trajectory_svg(report_root, report):
             {'x': marker['x'] + max(radius, half_width),
              'y': marker['y'] + max(radius, half_height)},
         ])
-    bounds = _bounds(samples + reference + markers + marker_extents)
+    history = report.get('plan_history', [])
+    history_points = [point for plan in history for point in plan['points']]
+    bounds = _bounds(samples + reference + markers + marker_extents + history_points)
+    history_elements = [
+        f'<polyline points="{_svg_points(plan["points"], bounds)}" fill="none" '
+        'stroke="#64748b" stroke-width="1" stroke-dasharray="3 4">'
+        f'<title>Plan {index + 1}; request start {plan.get("start")}</title></polyline>'
+        for index, plan in enumerate(history)
+    ]
     actual_points = _svg_points(samples, bounds)
     reference_points = _svg_points(reference, bounds)
     status = 'PASS' if report['passed'] else 'FAIL'
@@ -356,6 +383,7 @@ def _write_trajectory_svg(report_root, report):
         'stroke="#cbd5e1"/>',
         f'<polyline points="{reference_points}" fill="none" '
         'stroke="#8b5cf6" stroke-width="2" stroke-dasharray="8 5"/>',
+        *history_elements,
         f'<polyline points="{actual_points}" fill="none" '
         'stroke="#1677b8" stroke-width="3"/>',
         *hull_elements,
@@ -385,6 +413,20 @@ def generate_report(report_root, scenarios):
             + clean_launch_log(report_root / f'{scenario}.runner.log'))[-30:]
         reports.append(report)
         _write_trajectory_svg(report_root, report)
+        for case in report.get('planner_cases', []):
+            yaw = case['yaw']
+            points = case['points']
+            start = report['markers'][0]
+            _write_trajectory_svg(report_root, {
+                'scenario': f"planner_direct_{case['offset_degrees']:g}deg",
+                'passed': case['passed'], 'checks': case['checks'],
+                'samples': [{'x': start['x'], 'y': start['y'], 'yaw': yaw}],
+                'reference_path': points,
+                'markers': [start, {
+                    'x': case['goal'][0], 'y': case['goal'][1],
+                    'label': 'requested goal',
+                }],
+            })
     passed = sum(report['passed'] for report in reports)
     summary = {
         'passed': passed == len(reports), 'scenario_count': len(reports),

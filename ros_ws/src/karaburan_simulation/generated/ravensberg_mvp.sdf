@@ -43,6 +43,7 @@
       <link name="water_visual">
         <gravity>false</gravity>
         <visual name="water">
+          <visibility_flags>1</visibility_flags>
           <pose>0 0 -0.02 0 0 0</pose>
           <geometry>
             <polyline>

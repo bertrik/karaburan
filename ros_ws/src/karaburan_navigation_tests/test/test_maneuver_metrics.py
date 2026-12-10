@@ -1,8 +1,10 @@
 import math
 
 from karaburan_navigation_tests.maneuver_metrics import (
+    departure_course_report,
     harbour_departure_report,
     harbour_docking_report,
+    obstacle_plan_report,
     open_obstacle_report,
     path_tracking_report,
     planner_direct_report,
@@ -10,6 +12,28 @@ from karaburan_navigation_tests.maneuver_metrics import (
     straight_report,
     turn_report,
 )
+
+
+def test_departure_course_rejects_sideways_and_backward_plans():
+    for yaw in (0.0, math.radians(37.0), math.pi / 2.0):
+        for offset, expected in ((0.0, True), (math.pi / 2.0, False),
+                                 (math.pi, False)):
+            points = [{'x': 0.0, 'y': 0.0}, {
+                'x': 0.4 * math.cos(yaw + offset),
+                'y': 0.4 * math.sin(yaw + offset),
+            }]
+            assert departure_course_report(points, yaw)['passed'] == expected
+
+
+def test_complete_plan_rejects_known_obstacle_and_recovery_start_displacement():
+    obstacle = {'x': 1.5, 'y': 0.45, 'width': 1.0, 'height': 1.0}
+    through = [{'x': 0.0, 'y': 0.0}, {'x': 8.0, 'y': 0.0}]
+    report = obstacle_plan_report(through, (0.0, 0.0), 0.0, obstacle)
+    assert report['checks']['planner_departure_course']
+    assert not report['checks']['planner_obstacle_clearance']
+    displaced = [{'x': -3.0, 'y': -2.0}, {'x': 8.0, 'y': -2.0}]
+    assert not obstacle_plan_report(
+        displaced, (0.0, 0.0), 0.0, obstacle)['checks']['planner_start_matches']
 
 
 def sample(time, x, y, yaw, linear, angular=0.0):

@@ -1,4 +1,4 @@
-<!-- Replan continuously and prefer backing into free water over spinning. -->
+<!-- Hold each valid route and preserve observed obstacles during recovery. -->
 <root BTCPP_format="4" main_tree_to_execute="MainTree">
   <BehaviorTree ID="MainTree">
     <RecoveryNode number_of_retries="6" name="NavigateRecovery">
@@ -7,30 +7,16 @@
       <Sequence name="NavigatePlannedRoute">
         <ControllerSelector selected_controller="{selected_controller}" default_controller="FollowPath" topic_name="controller_selector"/>
         <PlannerSelector selected_planner="{selected_planner}" default_planner="GridBased" topic_name="planner_selector"/>
-        <RecoveryNode number_of_retries="1" name="ComputePathToPose">
-          <ComputePathToPose goal="{goal}" path="{path}" planner_id="{selected_planner}" error_code_id="{compute_path_error_code}"/>
-          <Sequence>
-            <WouldAPlannerRecoveryHelp error_code="{compute_path_error_code}"/>
-            <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
-          </Sequence>
-        </RecoveryNode>
-        <RecoveryNode number_of_retries="1" name="FollowPath">
-          <FollowPath path="{path}" controller_id="{selected_controller}" error_code_id="{follow_path_error_code}"/>
-          <Sequence>
-            <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}"/>
-            <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap"/>
-          </Sequence>
-        </RecoveryNode>
+        <ComputePathToPose goal="{goal}" path="{path}" planner_id="{selected_planner}" error_code_id="{compute_path_error_code}"/>
+        <FollowPath path="{path}" controller_id="{selected_controller}" error_code_id="{follow_path_error_code}"/>
       </Sequence>
       <!-- Planner failure at a blocked start is itself enough reason to enter
            recovery. Error-code gating used to abort before BackUp was tried. -->
       <ReactiveFallback name="RecoveryFallback">
         <GoalUpdated/>
         <RoundRobin name="RecoveryActions">
-          <Sequence name="ClearingActions">
-            <ClearEntireCostmap name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap"/>
-            <ClearEntireCostmap name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap"/>
-          </Sequence>
+          <!-- Preserve observed quay and obstacle cells during recovery.
+               Laser raytracing clears genuinely free water as it is seen. -->
           <!-- The displacement of the dedicated 2 m / 90 degree reverse arc
                is 2.83 m. Keep BackUp active until that single arc is done. -->
           <BackUp backup_dist="2.80" backup_speed="0.20" time_allowance="25.0" error_code_id="{backup_code_id}"/>

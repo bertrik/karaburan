@@ -107,6 +107,9 @@ for a route-planning defect:
   and no more than 0.30 metres longer than that line. The 0.25-metre endpoint
   tolerance matches the planner tolerance and the 0.20-metre costmap grid;
   metre-scale lateral detours still fail independently.
+  Each heading also gets an individual SVG, with the requested starting bow
+  direction. Failed planner requests retain their diagnostics while the other
+  headings continue to run.
 - `planner_island`: plans a smooth, forward-only route around a 2.5-metre
   island and rejects loops, cusps, side changes, and excessive detours.
 - `island_navigation`: sails that island route and checks endpoint,
@@ -114,6 +117,9 @@ for a route-planning defect:
 - `open_obstacle_port` and `open_obstacle_starboard`: mirrored isolated blocks
   at 1.5 metres and an eight-metre navigation goal. Open water remains
   available around the block, so any reverse command fails the scenario.
+  Every published plan is retained with its actual request pose. Its complete
+  hull sweep must clear the block; a short correct departure chord cannot hide
+  a path through the obstacle. Grey dashed lines in the SVG show plan history.
 - `harbour_reverse_stern_port` and `harbour_reverse_stern_starboard`: mirrored
   C-shaped berths. A wall blocks straight reverse travel and one side wall
   blocks the wrong arc, so the stern must leave through the named side.
@@ -139,6 +145,13 @@ hull footprints so the centre line is not mistaken for the space occupied by
 the boat. A non-finite Gazebo, sensor, or EKF pose terminates the action early
 and fails as `finite_simulation_state`; invalid samples are not written into
 JSON or SVG artifacts.
+
+The simulated water surface uses a separate rendering visibility bit that the
+GPU lidar excludes. Otherwise pitch can turn a cosmetic water-plane echo into
+a false wall, including in the nominally empty-water planning tests. Recovery
+preserves obstacle cells; ordinary scan raytracing clears observed free water.
+Final bow alignment uses a bounded on-the-spot rotation and a progress checker
+that counts angular movement as well as translation.
 
 ## CI policy
 

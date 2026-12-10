@@ -6,13 +6,27 @@
 
     planner_plugins: ["GridBased"]
     GridBased:
-      # NavFn uses the costmap potential directly and produces a shortest,
-      # forward-only path without Theta*'s long interpolation artefacts.
-      plugin: "nav2_navfn_planner::NavfnPlanner"
+      # Search in position AND heading. Forward primitives preserve the
+      # departure course; reverse remains an explicit recovery manoeuvre.
+      plugin: "nav2_smac_planner::SmacPlannerHybrid"
       tolerance: 0.25
-      use_astar: true
       allow_unknown: true
-      use_final_approach_orientation: false
+      motion_model_for_search: "DUBIN"
+      angle_quantization_bins: 72
+      allow_primitive_interpolation: true
+      # Forward differential-thrust steering can turn more tightly than the
+      # deliberate 2 m reverse recovery arc configured separately.
+      minimum_turning_radius: 1.0
+      analytic_expansion_max_length: 40.0
+      analytic_expansion_ratio: 3.5
+      max_planning_time: 5.0
+      non_straight_penalty: 1.05
+      change_penalty: 0.0
+      retrospective_penalty: 0.0
+      cost_penalty: 2.0
+      # Keep the SE2 search boundary poses: unconstrained positional
+      # smoothing can move the start and discard its heading constraint.
+      smooth_path: false
 
 /global_costmap:
   global_costmap:

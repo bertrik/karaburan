@@ -25,13 +25,14 @@ def test_navigation_uses_external_slam_lifecycle_and_shortest_path_planner():
     managed_nodes_end = launch.index(']', managed_nodes_start)
     managed_nodes = launch[managed_nodes_start:managed_nodes_end]
 
-    assert 'nav2_navfn_planner::NavfnPlanner' in planner
+    assert 'nav2_smac_planner::SmacPlannerHybrid' in planner
     assert 'nav2_theta_star_planner::ThetaStarPlanner' not in planner
-    assert 'nav2_smac_planner::SmacPlannerHybrid' not in planner
-    assert 'motion_model_for_search' not in planner
-    assert 'use_astar: true' in planner
+    assert 'motion_model_for_search: "DUBIN"' in planner
+    assert 'minimum_turning_radius: 1.0' in planner
+    assert 'allow_primitive_interpolation: true' in planner
+    assert 'analytic_expansion_max_length: 40.0' in planner
+    assert 'smooth_path: false' in planner
     assert 'allow_unknown: true' in planner
-    assert 'use_final_approach_orientation: false' in planner
     assert "'use_lifecycle_manager': 'true'" in launch
     assert managed_nodes.index("'slam_toolbox',") < managed_nodes.index("'planner_server',")
     assert "'default_nav_to_pose_bt_xml': navigate_to_pose_bt" in launch
@@ -65,10 +66,11 @@ def test_lidar_obstacles_feed_both_costmaps_and_controller():
     assert 'clearing: true' in controller
     assert 'max_obstacle_height: 2.0' in controller
     assert 'RegulatedPurePursuitController' in controller
-    assert 'nav2_controller::SimpleProgressChecker' in controller
-    assert 'movement_time_allowance: 5.0' in controller
-    assert 'yaw_goal_tolerance: 0.7' in controller
-    assert 'use_rotate_to_heading: false' in controller
+    assert 'nav2_controller::PoseProgressChecker' in controller
+    assert 'required_movement_angle: 0.08' in controller
+    assert 'movement_time_allowance: 10.0' in controller
+    assert 'yaw_goal_tolerance: 0.10' in controller
+    assert 'use_rotate_to_heading: true' in controller
     assert 'allow_reversing: false' in controller
     assert 'lookahead_dist: 1.0' in controller
     assert 'max_robot_pose_search_dist: 2.0' in controller

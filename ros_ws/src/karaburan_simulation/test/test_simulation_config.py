@@ -1,7 +1,39 @@
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
 
 PACKAGE_DIR = Path(__file__).parents[1]
+
+
+def test_catamaran_has_two_separate_buoyant_hulls_within_navigation_envelope():
+    model = ET.parse(PACKAGE_DIR / 'models' / 'karaburan_boat.sdf')
+    hull = model.find('./model/link[@name="hull"]')
+    collisions = hull.findall('collision')
+    assert len(collisions) == 2
+    offsets = []
+    volume = 0.0
+    for collision in collisions:
+        length, width, depth = map(float, collision.findtext('geometry/box/size').split())
+        _, y, _, _, _, _ = map(float, collision.findtext('pose').split())
+        assert abs(y) + width / 2.0 <= 0.125 + 1e-9
+        assert abs(y) > width / 2.0
+        offsets.append(y)
+        volume += length * width * depth
+    assert min(offsets) < 0 < max(offsets)
+    # Reserve buoyancy must exceed the complete hull + two rotor masses.
+    assert volume * 1000.0 > 2.1
+
+
+def test_complete_vessel_mass_is_trimmed_about_the_buoyancy_centre():
+    model = ET.parse(PACKAGE_DIR / 'models' / 'karaburan_boat.sdf')
+    longitudinal_moment = 0.0
+    for link in model.findall('./model/link'):
+        link_pose = [float(value) for value in link.findtext('pose', '0 0 0 0 0 0').split()]
+        inertial = link.find('inertial')
+        mass = float(inertial.findtext('mass'))
+        mass_pose = [float(value) for value in inertial.findtext('pose').split()]
+        longitudinal_moment += mass * (link_pose[0] + mass_pose[0])
+    assert abs(longitudinal_moment) < 1e-9
 
 
 def test_simulation_owns_model_world_and_control_node():
@@ -28,11 +60,13 @@ def test_simulation_owns_model_world_and_control_node():
     assert '<gz_frame_id>lidar_link</gz_frame_id>' in model
     assert '<min_angle>-3.141593</min_angle>' in model
     assert '<max_angle> 3.141593</max_angle>' in model
+    assert '<visibility_mask>4294967294</visibility_mask>' in model
+    assert '<visibility_flags>1</visibility_flags>' in world
     assert model.count('<xyz>1 0 0</xyz>') == 2
     assert model.count('<thrust_coefficient>0.004422</thrust_coefficient>') == 2
-    assert '<pose>0 0 -0.05 0 0 0</pose>' in model
-    assert model.count('<pose>-0.25 0.11 -0.04 0 0 0</pose>') == 2
-    assert model.count('<pose>-0.25 -0.11 -0.04 0 0 0</pose>') == 2
+    assert '<pose>0.0125 0 -0.05 0 0 0</pose>' in model
+    assert model.count('<pose>-0.25 0.11 -0.04 0 0 0</pose>') == 1
+    assert model.count('<pose>-0.25 -0.11 -0.04 0 0 0</pose>') == 1
     assert '<kP>-12.0</kP>' in model
     assert '<latitude_deg>52.018599</latitude_deg>' in world
     assert '<longitude_deg>4.708720</longitude_deg>' in world
