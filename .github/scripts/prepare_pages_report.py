@@ -111,6 +111,10 @@ def prepare(report_dir, output, run):
         evidence_link = ' | <a href="#evidence">Evidence images</a>'
     elif 'id="additional-evidence"' in document:
         evidence_link = ' | <a href="#additional-evidence">Evidence images</a>'
+    replay_link = ''
+    if 'id="gps-replay"' in document:
+        replay_link = (' | <a download href="gps-replay.html">Download GPS replay</a>'
+                       ' | <a href="#gps-replay">GPS map replay</a>')
     download_link = (f'<a download href="{quote(zip_name)}" style="font-weight:bold">'
                      'Download ZIP</a>')
     header = f'''<section id="build-publication" style="font:16px/1.5 sans-serif;
@@ -123,7 +127,7 @@ def prepare(report_dir, output, run):
       Started: {html.escape(run['run_started_at'])}; completed: {html.escape(run['updated_at'])}</p>
       <p>{download_link}
       | <a href="{html.escape(run['html_url'], quote=True)}">Source build and artifacts</a>
-      {evidence_link}</p><ul>{jobs}</ul></section>'''
+      {evidence_link}{replay_link}</p><ul>{jobs}</ul></section>'''
     body = re.search(r'<body\b[^>]*>', document, re.IGNORECASE)
     document = document[:body.end()] + header + document[body.end():]
     (output / 'report.html').write_text(document, encoding='utf-8')

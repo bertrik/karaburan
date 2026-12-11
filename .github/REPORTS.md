@@ -11,6 +11,14 @@ Standalone screenshots are embedded too, and all evidence remains downloadable.
 Use **Download ZIP** on the page for a flat archive containing `report.html`,
 JUnit XML, logs, original evidence and `publication.json`. The original Actions
 artifact also remains available on the source build's **Artifacts** list.
+The short GPS integration test contributes its own JUnit case to that same
+combined report. Its static `<scenario>.svg` appears with the other evidence
+images, while **GPS map replay** opens the embedded offline time-slider view.
+Use **Download GPS replay** for the standalone HTML or **Download ZIP** for
+all GPS traces, logs, static plots and the replay alongside the other tests.
+A GPS timeout or missing result fails the combined report; it is not shown as
+a passing or skipped test. Complete GPS routes remain opt-in.
+
 Earlier builds remain available there for the configured artifact retention
 period. The website itself retains the latest completed build only.
 

@@ -1,6 +1,7 @@
 """Check successful, failed and absent report publication using real files."""
 
 import base64
+import html
 import json
 from pathlib import Path
 import tempfile
@@ -95,6 +96,47 @@ class PublicationTests(unittest.TestCase):
         document = (self.output / 'report.html').read_text()
         self.assertIn(base64.b64encode(png).decode(), document)
         self.assertIn('Test report unavailable', document)
+
+    def test_gps_smoke_case_and_replay_survive_pages_and_flat_zip(self):
+        for failed in (False, True):
+            with self.subTest(failed=failed):
+                self.fixture()
+                document = (self.report / 'report.html').read_text()
+                replay = '<html><body>GPS replay<script>/* offline player */</script></body></html>'
+                document = document.replace('</body>',
+                                            '<section id="gps-replay"><iframe srcdoc="'
+                                            + html.escape(replay, quote=True)
+                                            + '"></iframe></section></body>')
+                (self.report / 'report.html').write_text(document)
+                (self.report / 'gps-replay.html').write_text(replay)
+                (self.report / 'gps_smoke.json').write_text(json.dumps({'passed': not failed}))
+                (self.report / 'gps_smoke.launch.log').write_text('GPS startup log')
+                svg = b'<svg xmlns="http://www.w3.org/2000/svg"><text>GPS smoke</text></svg>'
+                (self.report / 'gps_smoke.svg').write_bytes(svg)
+                junit = (self.report / 'junit.xml').read_text()
+                error = '<failure message="GPS deadline exceeded"/>' if failed else ''
+                junit = junit.replace('</testsuite>',
+                                      f'<testcase name="gps_smoke">{error}</testcase></testsuite>')
+                (self.report / 'junit.xml').write_text(junit)
+                output = self.root / ('gps-failed' if failed else 'gps-passed')
+                result = prepare(self.report, output, RUN)
+                self.assertEqual(result['tests']['total'], 3)
+                self.assertEqual(result['tests']['failed'], int(failed))
+                published = (output / 'report.html').read_text()
+                self.assertIn('href="#gps-replay"', published)
+                self.assertIn('download href="gps-replay.html"', published)
+                self.assertIn(html.escape(replay, quote=True), published)
+                if failed:
+                    self.assertIn('#991b1b', published)
+                with ZipFile(output / result['zip_name']) as archive:
+                    self.assertTrue(all('/' not in name for name in archive.namelist()))
+                    for name in ('gps-replay.html', 'gps_smoke.json',
+                                 'gps_smoke.launch.log', 'gps_smoke.svg'):
+                        self.assertEqual(archive.read(name), (self.report / name).read_bytes())
+                    offline = archive.read('report.html').decode()
+                    self.assertIn(html.escape(replay, quote=True), offline)
+                    self.assertIn(base64.b64encode(svg).decode(), offline)
+                    self.assertIn('gps_smoke', archive.read('junit.xml').decode())
 
     def test_artifact_cannot_introduce_a_subdirectory_or_symlink(self):
         (self.report / 'nested').mkdir()

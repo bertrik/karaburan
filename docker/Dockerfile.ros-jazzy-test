@@ -12,6 +12,7 @@ RUN apt-get update \
         python3-smbus2 \
         ros-jazzy-geographic-msgs \
         ros-jazzy-nav2-msgs \
+        ros-jazzy-robot-localization \
         ros-jazzy-tf2-ros-py \
         ros-jazzy-rosbag2-storage-mcap \
         ros-jazzy-rosidl-default-generators \
