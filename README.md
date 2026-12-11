@@ -82,6 +82,11 @@ processes and `navigation_rmw:=rmw_fastrtps_cpp` selects Fast DDS. Neither is
 recommended for the Pi 3. See [Pi 3 runtime measurements](docs/development/pi3_boat_runtime.md)
 for the measured limits, resource settings, and deployment details.
 
+For the current configuration, the recommended upgrade is a Pi 5 with 1 GB RAM.
+CPU capacity is the measured bottleneck; extra RAM is optional reserve for
+larger maps, additional nodes, or future expansion. Prolonged outdoor operation
+with a growing map still needs validation.
+
 The physical boat enables LiDAR by default. Disable it explicitly with
 `with_lidar:=false` when the sensor is disconnected. The GPS status workaround
 also remains enabled by default; use `fix_status_override_enabled:=false` to

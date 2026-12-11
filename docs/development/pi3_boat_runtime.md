@@ -146,15 +146,21 @@ accuracy. Six-axis Madgwick has no absolute yaw reference.
 
 ## Hardware decision
 
-A Pi 3 is useful for sensor integration and a bounded stationary demonstration.
-Successful activation and nominal 30 Hz IMU publication do not establish enough
-capacity for outdoor mapping, repeated path searches, recording, and remote
-visualization together. An indoor run without GPS cannot validate an autonomous
-route or navigation accuracy.
+For the current boat configuration, recommend a **Pi 5 with 1 GB RAM**, active
+cooling, and a suitable power supply. The measured bottleneck is CPU capacity:
+the existing 1 GB Pi 3 runs the optimized stack without a measured memory
+shortage. The boat service used approximately 396 MiB, with about 221 MiB of
+system RAM still available during the final priority test.
 
-For the boat's next deployment, prefer a Pi 5 with at least 4 GB RAM, active
-cooling, and a suitable power supply. This is a capacity recommendation; no Pi 5
-was available for a direct benchmark. Its official specification is a quad-core
-2.4 GHz Cortex-A76, and Raspberry Pi recommends active cooling for sustained
-performance. See the [Pi 5 specification](https://www.raspberrypi.com/products/raspberry-pi-5/)
-and the [Nav2 composition guidance](https://docs.nav2.org/tuning/index.html).
+More RAM is **optional reserve** for larger maps, additional nodes, or future
+expansion. The measurements do not establish a 2 GB or 4 GB minimum. Peak memory
+use during prolonged outdoor operation with a growing map has not been measured;
+this remains a validation limit rather than evidence that 1 GB is insufficient.
+The indoor run without GPS also does not validate an autonomous route or
+navigation accuracy.
+
+No Pi 5 was available for a direct benchmark. The upgrade recommendation targets
+its stronger CPU; its official specification is a quad-core 2.4 GHz Cortex-A76.
+Raspberry Pi recommends active cooling for sustained performance. See the
+[Pi 5 specification](https://www.raspberrypi.com/products/raspberry-pi-5/) and the
+[Nav2 composition guidance](https://docs.nav2.org/tuning/index.html).
