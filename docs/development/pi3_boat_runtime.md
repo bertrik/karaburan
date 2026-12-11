@@ -77,17 +77,25 @@ complete service journal contained no heartbeat failures, lifecycle resets,
 exceptions, or errors over more than eleven minutes of active Nav2 operation.
 The remaining CPU pressure and occasional scan gaps still leave little margin.
 
+A subsequent fresh service start applied niceness 5 automatically from the
+installed launch file. In that 120 second check, both IMU topics measured
+29.988 Hz, LiDAR measured 5.641 scans/s, all managed nodes were active, and
+the new service journal contained no errors. No manual priority adjustment
+was needed after the restart. The service remains running with this launch.
+
 A planner-only `ComputePathToPose` request one metre ahead succeeded in
 0.323 seconds with seven path poses and error code zero. No navigation goal
 or motor command was sent. Live parameter queries confirmed a 100 m global
 grid at 0.1 m resolution, 1 Hz global updates, 10 Hz local updates, 2 Hz local
 publications, and a 30 Hz IMU timer.
 
-The eight LiDAR data-path tests also passed directly on ARM64. The most recent
-completed local CI before the final packet validation and priority change
-reported 117 tests, zero failures, and four skips, with no warnings. All 52
-external rosdep keys resolve and both affected packages are included in GitHub
-Actions. The final complete CI must be rerun after these last runtime changes.
+The eight LiDAR data-path tests also passed directly on ARM64. The final complete
+local CI succeeded: the Docker image was built with `--pull --no-cache`, and its
+test container reported **121 tests, zero errors, zero failures, and four skips**,
+with no warnings. Launch validation and the MCAP recording/inspection smoke test
+also passed. All 52 external rosdep keys resolve and the affected packages are
+included in GitHub Actions. A procfs teardown-test race was corrected so that
+both ENOENT on open and ESRCH on read correctly represent an exited process.
 
 Python lint tests use multiprocessing's `spawn` start method because ROS imports
 can start background threads. Shared pytest configuration treats warnings as
