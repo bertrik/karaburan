@@ -52,6 +52,7 @@
         <gravity>false</gravity>
 	<self_collide>false</self_collide>
         <visual name="water_plane">
+          <visibility_flags>1</visibility_flags>
           <geometry>
             <plane>
               <normal>0 0 1</normal>

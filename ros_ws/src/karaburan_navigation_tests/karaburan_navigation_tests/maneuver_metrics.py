@@ -8,6 +8,54 @@ def normalize_angle(angle):
     return math.atan2(math.sin(angle), math.cos(angle))
 
 
+def departure_course_report(points, yaw):
+    """Check the first hull-length chord against the actual start heading."""
+    if len(points) < 2:
+        return _report(False, {'planner_departure_course': False})
+    start = points[0]
+    end = points[-1]
+    for point in points[1:]:
+        if math.hypot(point['x'] - start['x'], point['y'] - start['y']) >= 0.30:
+            end = point
+            break
+    error = normalize_angle(math.atan2(
+        end['y'] - start['y'], end['x'] - start['x']) - yaw)
+    return _report(abs(error) <= math.radians(20.0), {
+        'planner_departure_course': abs(error) <= math.radians(20.0),
+    }, {'departure_course_error_degrees': math.degrees(error)})
+
+
+def obstacle_plan_report(points, start, yaw, obstacle):
+    """Validate the complete swept footprint, not just the first chord."""
+    if len(points) < 2:
+        return _report(False, {'planner_obstacle_clearance': False})
+    collisions = 0
+    quay = _quay_box(obstacle)
+    for first, last in zip(points, points[1:]):
+        dx, dy = last['x'] - first['x'], last['y'] - first['y']
+        heading = math.atan2(dy, dx)
+        steps = max(1, math.ceil(math.hypot(dx, dy) / 0.05))
+        for index in range(steps + 1):
+            pose = {
+                'x': first['x'] + dx * index / steps,
+                'y': first['y'] + dy * index / steps,
+                'yaw': heading,
+            }
+            collisions += _boxes_overlap(_boat_box(pose), quay)
+    start_error = math.hypot(points[0]['x'] - start[0], points[0]['y'] - start[1])
+    departure = departure_course_report(points, yaw)
+    checks = dict(departure['checks'])
+    checks.update({
+        'planner_start_matches': start_error <= 0.30,
+        'planner_obstacle_clearance': collisions == 0,
+        'planner_no_cusps': _cusp_count(points) == 0,
+    })
+    return _report(all(checks.values()), checks, {
+        **departure['metrics'], 'plan_start_error': start_error,
+        'planned_collision_samples': collisions,
+    })
+
+
 def path_length(samples):
     """Return travelled distance through x/y trace samples."""
     return sum(
@@ -221,7 +269,7 @@ def planner_direct_report(points, start, goal):
     })
 
 
-def planner_island_report(points, start, goal, island, radius):
+def planner_island_report(points, start, goal, island, radius, start_yaw=None):
     """Require one smooth, forward route around a known island."""
     if len(points) < 2:
         return _report(False, {'plan_available': False})
@@ -270,7 +318,15 @@ def planner_island_report(points, start, goal, island, radius):
         'planner_reasonable_length': planned_distance <= direct_distance * 1.35,
         'planner_goal_reached': end_error <= 0.25,
     }
+    departure_metrics = {}
+    if start_yaw is not None:
+        departure = departure_course_report(points, start_yaw)
+        checks.update(departure['checks'])
+        checks['planner_start_matches'] = math.hypot(
+            points[0]['x'] - start[0], points[0]['y'] - start[1]) <= 0.30
+        departure_metrics = departure['metrics']
     return _report(all(checks.values()), checks, {
+        **departure_metrics,
         'direct_distance': direct_distance,
         'planned_distance': planned_distance,
         'length_ratio': planned_distance / direct_distance,
@@ -280,6 +336,9 @@ def planner_island_report(points, start, goal, island, radius):
         'cusp_count': _cusp_count(points),
         'maximum_heading_step': (
             max(abs(step) for step in heading_steps) if heading_steps else 0.0),
+        'maximum_heading_step_degrees': (
+            math.degrees(max(abs(step) for step in heading_steps))
+            if heading_steps else 0.0),
         'end_error': end_error,
     })
 

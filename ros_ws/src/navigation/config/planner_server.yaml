@@ -6,13 +6,26 @@
 
     planner_plugins: ["GridBased"]
     GridBased:
-      # NavFn uses the costmap potential directly and produces a shortest,
-      # forward-only path without Theta*'s long interpolation artefacts.
-      plugin: "nav2_navfn_planner::NavfnPlanner"
+      # Search in position AND heading. Forward primitives preserve the
+      # departure course; reverse remains an explicit recovery manoeuvre.
+      plugin: "nav2_smac_planner::SmacPlannerHybrid"
       tolerance: 0.25
-      use_astar: true
       allow_unknown: true
-      use_final_approach_orientation: false
+      motion_model_for_search: "DUBIN"
+      angle_quantization_bins: 100
+      allow_primitive_interpolation: true
+      # Prefer broad forward arcs over abrupt primitive transitions. Reverse
+      # recovery retains its separate 2 m manoeuvring radius.
+      minimum_turning_radius: 2.0
+      analytic_expansion_max_length: 40.0
+      analytic_expansion_ratio: 3.5
+      max_planning_time: 5.0
+      non_straight_penalty: 1.05
+      change_penalty: 0.0
+      retrospective_penalty: 0.0
+      cost_penalty: 2.0
+      # Preserve collision-checked primitives and their boundary headings.
+      smooth_path: false
 
 /global_costmap:
   global_costmap:
@@ -22,10 +35,8 @@
       rolling_window: true
       width: 100
       height: 100
-      # A 0.5 m cell is as long as the boat and can represent a one-metre
-      # obstacle with only a handful of lethal cells. 0.2 m keeps the global
-      # map small enough for a Pi 3 while preserving a collision-free lane.
-      resolution: 0.2
+      # Resolve the hull and forward arcs without coarse heading transitions.
+      resolution: 0.1
       transform_tolerance: 0.5
       footprint: "[[0.28, 0.15], [0.28, -0.15], [-0.28, -0.15], [-0.28, 0.15]]"
       footprint_padding: 0.02

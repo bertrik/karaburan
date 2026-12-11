@@ -72,8 +72,8 @@ It has no external assets and does not need a running ROS graph or web server.
 
 ## Run every navigation test in one report
 
-Run all manoeuvre scenarios and the normal `karaburan_navigation_tests`
-package tests with one command:
+Run all manoeuvre scenarios and the normal `karaburan_navigation_tests`,
+`navigation`, and `karaburan_simulation` package tests with one command:
 
 ```bash
 bash install/karaburan_navigation_tests/share/karaburan_navigation_tests/scripts/run_simulation_tests.sh
@@ -86,6 +86,18 @@ workspace and creates exactly one flat directory there named
 `junit.xml`, plus the original JUnit files, embedded and standalone SVG plots,
 JSON traces, and plain-text logs. No result subdirectories are created. A
 failing test or missing result makes the command exit with status `1`.
+
+Repeated simulator launches default to UDP transport to avoid stale Fast DDS
+shared-memory state. Override the transport explicitly when investigating DDS:
+
+```bash
+FASTDDS_BUILTIN_TRANSPORTS=DEFAULT bash install/karaburan_navigation_tests/share/karaburan_navigation_tests/scripts/run_simulation_tests.sh
+```
+
+This changes only the test process transport, using the documented
+[Fast DDS transport setting](https://fast-dds.docs.eprosima.com/en/2.14.x/fastdds/env_vars/env_vars.html).
+Keep the failed startup log when retrying; a startup without a recorded
+trajectory is not evidence that a navigation scenario passed.
 
 ## Scenarios and gates
 
@@ -107,13 +119,27 @@ for a route-planning defect:
   and no more than 0.30 metres longer than that line. The 0.25-metre endpoint
   tolerance matches the planner tolerance and the 0.20-metre costmap grid;
   metre-scale lateral detours still fail independently.
+  Each heading also gets an individual SVG, with the requested starting bow
+  direction. Failed planner requests retain their diagnostics while the other
+  headings continue to run.
 - `planner_island`: plans a smooth, forward-only route around a 2.5-metre
-  island and rejects loops, cusps, side changes, and excessive detours.
+  island and rejects loops, cusps, side changes, and excessive detours. The
+  actual starting position and bow course are passed to the planner and
+  checked against the returned departure. Course steps must remain within
+  15 degrees over the existing 0.50-metre measurement spans.
+- `planner_on_demand`: inserts an obstacle while the tight planner is absent,
+  then requests two cold-start paths. Both paths must clear the obstacle and
+  use fresh post-start sensor/map evidence. The native process must be reaped
+  before each result. A canceled request and an intentionally invalid planner
+  request must also finish with no remaining native process.
 - `island_navigation`: sails that island route and checks endpoint,
   cross-track error, forward-only motion, efficiency, and heel angle.
 - `open_obstacle_port` and `open_obstacle_starboard`: mirrored isolated blocks
   at 1.5 metres and an eight-metre navigation goal. Open water remains
   available around the block, so any reverse command fails the scenario.
+  Every published plan is retained with its actual request pose. Its complete
+  hull sweep must clear the block; a short correct departure chord cannot hide
+  a path through the obstacle. Grey dashed lines in the SVG show plan history.
 - `harbour_reverse_stern_port` and `harbour_reverse_stern_starboard`: mirrored
   C-shaped berths. A wall blocks straight reverse travel and one side wall
   blocks the wrong arc, so the stern must leave through the named side.
@@ -140,15 +166,73 @@ the boat. A non-finite Gazebo, sensor, or EKF pose terminates the action early
 and fails as `finite_simulation_state`; invalid samples are not written into
 JSON or SVG artifacts.
 
+The simulated water surface uses a separate rendering visibility bit that the
+GPU lidar excludes. Otherwise pitch can turn a cosmetic water-plane echo into
+a false wall, including in the nominally empty-water planning tests. Recovery
+preserves obstacle cells; ordinary scan raytracing clears observed free water.
+Final bow alignment uses a bounded on-the-spot rotation and a progress checker
+that counts angular movement as well as translation.
+
+Global planning first tries a two-metre forward turning radius on a 0.10-metre
+grid with 100 heading bins. If that geometry cannot find a route, the behaviour
+tree tries the one-metre `/close_quarters/compute_path_to_pose` forward
+planner before reverse recovery. That fallback retains the previous
+0.20-metre search grid and 72 heading bins in a separate planner process:
+Smac Hybrid [shares static search tables between plugins in one process](
+https://github.com/ros-navigation/navigation2/blob/jazzy/nav2_smac_planner/src/node_hybrid.cpp#L34-L41).
+Both planners preserve their collision-checked primitives; the
+post-smoother is disabled. This keeps broad island routes compatible with
+tighter departures beside a quay or block. The finer global grid uses four
+times as many cells as the previous 0.20-metre grid; runtime and memory on the
+Pi 3 still need hardware measurement, including the second planner process.
+
+The tight planner is started only when its action is called. A lightweight
+coordinator shares the existing reverse-controller Python process; there is no
+idle native tight planner, lifecycle-manager process, or additional Python
+interpreter. Each request configures and activates an isolated native planner,
+then stops and reaps it before returning success, failure, or cancellation.
+Only one tight-planning request is accepted at a time; startup, sensor readiness,
+and planning have a bounded 20-second wall deadline.
+
+The coordinator retains lidar messages until their timestamped TF transform
+arrives. It pairs the slower full costmap publications with preceding fresh
+scans, requires at least two post-start scans and map frames, and verifies that
+the latest marking endpoints are represented by occupied map cells. Empty
+water scans remain valid; malformed or stale scans do not. Before publishing a
+path, it independently checks the full padded hull sweep against the latest
+laser endpoints. Raw startup paths stay on a private topic. The public action
+endpoint remains `/close_quarters/compute_path_to_pose`; JSON diagnostics on
+`/close_quarters/status` expose the generation, native PID, map evidence, and
+final stopped state.
+
+Each request also owns a temporary ROS I/O node and executor thread inside the
+existing controller process. Cleanup stops and joins this executor before
+destroying its subscriptions, TF listener and action client. This prevents a
+canceled cold start from racing the long-lived coordinator's wait set. The
+regression suite exercises blocked-callback cleanup and repeated cold restarts.
+Scenario teardown also drains the complete launch process group so that a
+Gazebo child cannot remain running after its launch parent exits.
+
 ## CI policy
 
 The deterministic metric tests run in every normal `colcon test` and therefore
 in the existing GitHub Actions job. They verify thresholds and ensure that a
 recorded circle fails.
 
-The complete Gazebo set is deliberately not a required push check. It needs the
-Gazebo/Nav2 runtime, is sensitive to runner performance, and is substantially
-more expensive than the current ROS base build. Run it on the simulation
-machine while the controller is being tuned. Its non-zero exit status and
-`junit.xml` are ready for a dedicated scheduled or manually dispatched CI job;
-the deterministic report-generator tests remain part of every push check.
+Every push also runs the complete Gazebo set in the `gazebo_simulation` job.
+The job builds `docker/Dockerfile.ros-jazzy-simulation`, uses Mesa llvmpipe and
+Xvfb for real software OpenGL rendering (including the GPU lidar), and requires
+no host GPU. It uses four CPUs and an 8 GiB container limit on the public Linux
+runner. A failed scenario or missing result fails the job. The single HTML
+report, original and merged JUnit files, logs, and every passed/failed SVG are
+uploaded together, including when tests fail. The ordinary package/lint job
+continues to run separately.
+
+Reproduce the GitHub environment from the repository root:
+
+```bash
+repository_root="$(git rev-parse --show-toplevel)"
+docker build --pull -f docker/Dockerfile.ros-jazzy-simulation -t karaburan-simulation-test .
+docker run --rm --init --cpus=4 --memory=8g --shm-size=512m \
+  -v "$repository_root/simulation-results:/results" karaburan-simulation-test
+```

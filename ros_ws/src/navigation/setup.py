@@ -17,6 +17,7 @@ setup(
         ('share/' + package_name + '/config', ['config/reverse_arc_controller.yaml']),
         ('share/' + package_name + '/config', ['config/navigate_to_pose_boat.xml']),
         ('share/' + package_name + '/config', ['config/planner_server.yaml']),
+        ('share/' + package_name + '/config', ['config/planner_close_quarters.yaml']),
         ('share/' + package_name + '/config', ['config/behavior_server.yaml']),
         ('share/' + package_name + '/config', ['config/bt_navigator.yaml']),
         ('share/' + package_name + '/config', ['config/ekf.yaml']),
