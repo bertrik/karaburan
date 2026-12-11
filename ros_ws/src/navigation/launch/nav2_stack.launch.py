@@ -326,6 +326,9 @@ def generate_launch_description():
             condition=IfCondition(use_composition),
             name='nav2_container', namespace='',
             package='rclcpp_components', executable='component_container_isolated',
+            # Keep sensor and localization callbacks ahead of heavy Nav2 work.
+            # Increasing niceness is unprivileged; bond timeouts stay unchanged.
+            prefix='nice -n 5',
             # Costmaps are child nodes: LoadComposableNodes only forwards the
             # server's parameters, so they also need the process-wide YAML.
             parameters=[controller_yaml, planner_server_yaml],

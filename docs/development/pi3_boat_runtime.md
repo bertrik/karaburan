@@ -28,8 +28,15 @@ The physical boat now defaults to:
   path controller remain at 10 Hz; collision monitoring remains enabled.
 - SLAM map-to-odom transforms at 10 Hz, matching the EKF rate, instead of 50 Hz.
 - Two Python executor workers for reverse recovery and on-demand planning.
+- Nav2 container niceness 5, so IMU, LiDAR, and localization callbacks retain
+  normal scheduling priority. This uses `nice`, not privileged real-time scheduling.
 - A 5 ms idle LiDAR poll interval, retaining the bounded, one-rotation packet
   buffer. Complete LiDAR scans remain approximately 5.8 Hz with 576 rays.
+
+A malformed serial packet also exposed an existing negative-angle indexing
+bug: it could terminate the LiDAR reader thread while leaving the ROS process
+alive. Packet length and angle bounds are now checked before updating a scan.
+Regression tests cover invalid angles on both ends of a packet.
 
 Both execution modes use the same server parameters and command remappings.
 The controller and planner YAML files are also passed to the container itself:
@@ -47,6 +54,45 @@ The original installed navigation configuration differed from the current
 source (including NavFn versus Smac). The final deployment rebuilds navigation
 from source, so these measurements are whole-stack comparisons rather than an
 isolated benchmark of a single change.
+
+## Runtime validation
+
+With composition, Cyclone DDS, and the reduced update rates, a 330 second run
+completed without lifecycle resets. All eight managed nodes were active, but
+the raw IMU still averaged only 29.33 Hz with a 145 ms maximum sample interval;
+whole-machine CPU averaged 86.15%. That did not satisfy the sampling target.
+
+Lowering the Nav2 container's CPU priority then gave 30.015 Hz raw and
+30.016 Hz filtered IMU data in a 30 second comparison, with a 54 ms maximum
+sample interval. CPU averaged 79.87% and LiDAR produced 5.60 complete scans/s.
+All lifecycle nodes remained active. This is scheduling headroom, not a
+hard real-time guarantee.
+
+The final 180 second priority test measured **29.986 Hz on both IMU topics**,
+with a 71 ms maximum sample interval. LiDAR produced **5.615 scans/s**, with 576
+valid returns in the last scan; its maximum scan interval was 664 ms. Total CPU
+averaged **80.72%**. The boat service used approximately **396 MiB**, with about
+221 MiB available system RAM. All eight lifecycle nodes were active and the
+complete service journal contained no heartbeat failures, lifecycle resets,
+exceptions, or errors over more than eleven minutes of active Nav2 operation.
+The remaining CPU pressure and occasional scan gaps still leave little margin.
+
+A planner-only `ComputePathToPose` request one metre ahead succeeded in
+0.323 seconds with seven path poses and error code zero. No navigation goal
+or motor command was sent. Live parameter queries confirmed a 100 m global
+grid at 0.1 m resolution, 1 Hz global updates, 10 Hz local updates, 2 Hz local
+publications, and a 30 Hz IMU timer.
+
+The eight LiDAR data-path tests also passed directly on ARM64. The most recent
+completed local CI before the final packet validation and priority change
+reported 117 tests, zero failures, and four skips, with no warnings. All 52
+external rosdep keys resolve and both affected packages are included in GitHub
+Actions. The final complete CI must be rerun after these last runtime changes.
+
+Python lint tests use multiprocessing's `spawn` start method because ROS imports
+can start background threads. Shared pytest configuration treats warnings as
+errors; this avoids Python 3.12's unsafe-fork warning without suppressing it or
+relaxing any ROS lint rules.
 
 ## Deployment and diagnostics
 

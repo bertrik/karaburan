@@ -52,6 +52,17 @@ def test_completed_scan_is_stamped_before_publish():
     assert node.publisher.stamps == ['measurement-time']
 
 
+@pytest.mark.parametrize('first,last', [
+    (-640.0, 10.0), (360.0, 10.0), (10.0, -640.0), (10.0, 380.0),
+])
+def test_invalid_packet_angles_do_not_stop_the_reader(first, last):
+    frame = bytearray(60)
+    frame[6:8] = _encoded_angle(first).to_bytes(2, 'little')
+    frame[56:58] = _encoded_angle(last).to_bytes(2, 'little')
+    # Invalid packets must return before accessing or publishing a scan.
+    LidarNode.process_frame(SimpleNamespace(), bytes(frame))
+
+
 @pytest.mark.parametrize('count', [2, 40])
 def test_serial_read_retains_frames_from_latest_rotation(monkeypatch, count):
     frames = [bytes([0x55, 0xAA, index]) + bytes(57) for index in range(count)]

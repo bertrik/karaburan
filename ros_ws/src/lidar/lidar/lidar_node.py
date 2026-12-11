@@ -132,10 +132,15 @@ class LidarNode(Node):
         self.lidar.close()
 
     def process_frame(self, frame: bytes) -> None:
-        now = self.get_clock().now()
-
+        if len(frame) != FrameExtractor.FRAME_SIZE:
+            return
         fsa = (frame[6] + (frame[7] << 8)) / 64.0 - 640
         lsa = (frame[56] + (frame[57] << 8)) / 64.0 - 640
+        # A serial framing error can decode to a negative index beyond the
+        # range array. Discard this packet instead of killing the reader thread.
+        if not (0.0 <= fsa < 360.0 and 0.0 <= lsa <= 360.0):
+            return
+        now = self.get_clock().now()
         if lsa < fsa:
             lsa += 360.0
         step = (lsa - fsa) / 16
@@ -148,7 +153,7 @@ class LidarNode(Node):
             idx += 3
 
             ray = int(angle * MysteryLidar.RAYS_PER_ROTATION / 360)
-            if ray < MysteryLidar.RAYS_PER_ROTATION:
+            if 0 <= ray < MysteryLidar.RAYS_PER_ROTATION:
                 self.msg.ranges[-ray] = dist / 1000.0
                 self.msg.intensities[-ray] = float(intensity)
 
