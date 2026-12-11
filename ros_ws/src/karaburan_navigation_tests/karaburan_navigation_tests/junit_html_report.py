@@ -60,7 +60,7 @@ def merge_junit(inputs, output, name='Karaburan navigation tests'):
 def render_html(junit_path, html_path):
     """Render one self-contained report with all SVG evidence embedded."""
     run_junit2html([str(junit_path), str(html_path)])
-    document = html_path.read_text()
+    document = html_path.read_text(encoding='utf-8')
     evidence = _evidence_gallery(html_path.parent)
     replay_path = html_path.parent / 'gps-replay.html'
     if replay_path.exists():
@@ -77,7 +77,7 @@ def render_html(junit_path, html_path):
                 document[:closing_body] + evidence + document[closing_body:])
         else:
             document += evidence
-        html_path.write_text(document)
+        html_path.write_text(document, encoding='utf-8')
 
 
 def _evidence_gallery(report_root):

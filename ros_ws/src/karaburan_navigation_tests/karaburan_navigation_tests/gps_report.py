@@ -5,7 +5,9 @@ import math
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
+from karaburan_navigation_tests.gps_evidence import render_svg
 from karaburan_navigation_tests.gps_geometry import forbidden_regions, swept_violations
+from karaburan_navigation_tests.maneuver_report import clean_launch_log
 
 
 def evaluate(report, config):
@@ -59,7 +61,16 @@ def write_reports(root, reports, config, template):
         if not report['passed']:
             failed = ', '.join(k for k, value in report['checks'].items() if not value)
             ET.SubElement(case, 'failure', message=failed).text = report.get('error', failed)
+        artifacts = [f'{report["scenario"]}.{suffix}' for suffix in (
+            'svg', 'json', 'launch.log', 'runner.log')] + ['gps-replay.html']
+        diagnostics = []
+        for suffix in ('launch.log', 'runner.log'):
+            diagnostics.extend(clean_launch_log(root / f'{report["scenario"]}.{suffix}'))
+        (root / f'{report["scenario"]}.svg').write_text(
+            render_svg(report, config), encoding='utf-8')
         ET.SubElement(case, 'system-out').text = json.dumps({
+            'artifacts': artifacts, 'diagnostics': diagnostics,
+            'wall_seconds': report.get('wall_seconds', 0),
             'checks': report['checks'], 'replay': 'gps-replay.html',
             'simulated_seconds': report['simulated_seconds'],
             'real_time_factor': report['real_time_factor']})

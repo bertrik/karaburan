@@ -1,3 +1,29 @@
+# prepare OS
+Jazzy Jalisco (May 2024 - May 2029) supports only a few distribution for given architectures:
+for targeted platforms see https://reps.openrobotics.org/rep-2000/
+We gonna use Ubuntu Noble (24.04)
+
+## 1) Clean Flash Ubuntu 24.04 LTS (Recommended)
+Flashing a fresh image of Ubuntu 24.04 LTS (64-bit) onto your RaspberryPi SD card or SSD is the cleanest and fastest way to get full, native support for ROS 2 Jazzy.
+• Best for: New setups or boards without critical data you need to preserve.
+• Important warning: Flashing overwrites everything on the SD card/SSD, so back up any personal scripts or files first.
+• How to do it: Use the Raspberry Pi Imager on your computer, select your Pi model, pick Other general-purpose OS > Ubuntu > Ubuntu Server 24.04 LTS (*64-bit*) (or Desktop), and flash your storage drive.  (!) do not forgot to include SSH from the image options, including possible default network credentials.
+
+## 2) Install ROS
+https://docs.ros.org/en/humble/Installation/Ubuntu-Install-Debs.html
+Install ros-humble-ros-base on Ubuntu Server for a lightweight robot setup
+
+## 3) Download karaburan git content
+`git clone https://github.com/bertrik/karaburan.git`
+
+## 4) update your packages
+```
+sudo apt update
+sudo apt install build-essential
+sudo apt install python3-colcon-common-extensions
+sudo apt install -y build-essential cmake
+```
+
 # karaburan
 
 Load ROS 2:

@@ -222,13 +222,16 @@ It does not claim coverage of either complete route. Startup, readiness, sailing
 and cleanup share one budget: the runner has 95 seconds, the supervisor allows
 100 seconds before cleanup, and an outer watchdog sends TERM at 115 seconds and
 KILL five seconds later. Exceeding the deadline or missing evidence fails CI.
+Readiness requires the waypoint follower to be lifecycle-active; an action
+server being discoverable is not enough. This wait shares the same deadline.
 No live map, browser, RViz or recording is started for these tests.
 
 Download `gps-replay.html` from the report artifacts first. It is self-contained
 and works offline, with a north-up source geometry map, numbered requested GPS
 waypoints, timestamped Nav2 plans, actual GPS track, boat heading, time slider,
 playback speed, waypoint arrivals and hull-overlap markers. The combined
-`report.html` also embeds the replay. No map tiles, CDN scripts or ROS server
+`report.html` also embeds the replay. Each GPS run adds a static SVG to the
+existing evidence gallery and includes its diagnostic logs in its JUnit case. No map tiles, CDN scripts or ROS server
 are needed for replay. `gps.junit.xml`, per-scenario JSON and launch/runner logs
 remain available for automation and diagnostics, including failed runs.
 

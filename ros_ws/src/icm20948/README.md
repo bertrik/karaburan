@@ -64,6 +64,18 @@ service before using the boat launch to avoid opening the sensor twice:
 systemctl --user disable --now karaburan-icm20948.service
 ```
 
+On the current Pi, the official ARM64 `imu_filter_madgwick` 2.1.6 binary package
+is unpacked in a user-owned underlay because `pi` has no passwordless sudo.
+The project workspace setup already chains this underlay. When rebuilding in
+a fresh shell on that Pi, source it first:
+
+```bash
+source /home/pi/ros-dependencies/imu_filter_madgwick_binary/setup.bash
+cd /home/pi/karaburan/ros_ws
+colcon build --packages-select icm20948 karaburan_bringup --executor sequential
+source install/setup.bash
+```
+
 ## Interface
 
 | Parameter | Default | Meaning |
