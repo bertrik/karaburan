@@ -4,6 +4,12 @@ from launch.actions import DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 
 
+DEFAULT_LIDAR_DEVICE = (
+    '/dev/serial/by-id/'
+    'usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0'
+)
+
+
 def recording_argument_declarations(output_dir):
     """Declare the recording arguments exposed by a top-level launch file."""
     return [
@@ -48,7 +54,7 @@ def instrument_argument_declarations(*, lidar_default='false', icm20948_default=
         DeclareLaunchArgument('with_sonar', default_value='false'),
         DeclareLaunchArgument('sonar_device', default_value='D3:01:01:02:2F:C6'),
         DeclareLaunchArgument('with_lidar', default_value=lidar_default),
-        DeclareLaunchArgument('lidar_device', default_value='/dev/ttyUSB0'),
+        DeclareLaunchArgument('lidar_device', default_value=DEFAULT_LIDAR_DEVICE),
         DeclareLaunchArgument('with_tof', default_value='false'),
         DeclareLaunchArgument('tof_rate_hz', default_value='20.0'),
         DeclareLaunchArgument('with_bt785', default_value='false'),

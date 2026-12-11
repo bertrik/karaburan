@@ -352,8 +352,13 @@ the standalone `icm20948` launch publishes raw data only.
 
 The physical LiDAR and ICM-20948 drivers are enabled by default for
 `boat.launch.py`; the additional measurement drivers remain disabled.
-Configure the instruments connected to
-the boat as needed:
+
+The LiDAR defaults to the persistent CP2102 device path
+`/dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0`.
+Its serial driver retains the packets needed for the latest rotation, including
+bursts that arrive while the Pi is busy. Older packets are discarded to bound latency.
+
+Configure the instruments connected to the boat as needed:
 
 ```bash
 ros2 launch karaburan_bringup boat.launch.py \
@@ -364,7 +369,7 @@ ros2 launch karaburan_bringup boat.launch.py \
   with_sonar:=true \
   sonar_device:=D3:01:01:02:2F:C6 \
   with_lidar:=true \
-  lidar_device:=/dev/ttyUSB0 \
+  lidar_device:=/dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0 \
   with_tof:=true \
   tof_rate_hz:=20.0 \
   with_bt785:=true \

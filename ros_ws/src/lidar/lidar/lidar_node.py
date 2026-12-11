@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2025 Bertrik Sikken <bertrik@sikken.nl>
+from collections import deque
 import math
 import threading
 import time
@@ -59,24 +60,25 @@ class MysteryLidar:
     def __init__(self, device):
         self.serial = serial.Serial(device, baudrate=230400, timeout=None)
         self.extractor = FrameExtractor()
+        # Keep at most one rotation: older packets are superseded by newer angles.
+        self.frames = deque(maxlen=self.RAYS_PER_ROTATION // 16)
 
     def open(self) -> None:  # noqa: A003 - mirrors the serial-port API
         if not self.serial.is_open:
             self.serial.open()
 
     def poll(self) -> bytes | None:
-        poll_result = None
         num = self.serial.in_waiting
-        if num == 0:
+        if num == 0 and not self.frames:
             # chill a bit and let bytes accumulate in the serial buffer
             time.sleep(0.001)
-        else:
+        elif num:
             data = self.serial.read(num)
             for b in data:
                 result = self.extractor.process(b)
                 if result:
-                    poll_result = result
-        return poll_result
+                    self.frames.append(result)
+        return self.frames.popleft() if self.frames else None
 
     def close(self) -> None:
         self.serial.close()
@@ -86,7 +88,10 @@ class LidarNode(Node):
 
     def __init__(self):
         super().__init__('lidar')
-        self.declare_parameter('device', value='/dev/ttyUSB0')
+        self.declare_parameter('device', value=(
+            '/dev/serial/by-id/'
+            'usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0'
+        ))
         self.declare_parameter('topic', value='/scan')
         self.declare_parameter('frame_id', value='laser')
 

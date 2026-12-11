@@ -7,6 +7,7 @@ attached hardware, including the simulator and CI containers.
 import os
 
 from ament_index_python.packages import get_package_share_directory
+from karaburan_bringup.launch_arguments import DEFAULT_LIDAR_DEVICE
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
@@ -29,7 +30,7 @@ def generate_launch_description():
         DeclareLaunchArgument('sonar_enabled', default_value='false'),
         DeclareLaunchArgument('sonar_device', default_value='D3:01:01:02:2F:C6'),
         DeclareLaunchArgument('lidar_enabled', default_value='false'),
-        DeclareLaunchArgument('lidar_device', default_value='/dev/ttyUSB0'),
+        DeclareLaunchArgument('lidar_device', default_value=DEFAULT_LIDAR_DEVICE),
         DeclareLaunchArgument('tof_enabled', default_value='false'),
         DeclareLaunchArgument('tof_rate_hz', default_value='20.0'),
         DeclareLaunchArgument('bt785_enabled', default_value='false'),
