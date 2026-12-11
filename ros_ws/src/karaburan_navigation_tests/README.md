@@ -228,6 +228,14 @@ report, original and merged JUnit files, logs, and every passed/failed SVG are
 uploaded together, including when tests fail. The ordinary package/lint job
 continues to run separately.
 
+After every completed build, **Publish test report** publishes its HTML, all
+evidence images and a flat ZIP download to <https://mleegwt.github.io/karaburan/>.
+Failed tests are published too. A missing report produces a diagnostic page
+instead of leaving an older green report visible. Branch, commit, run number
+and timestamps identify the displayed build. The original Actions artifact is
+retained as well. See [published test reports](../../../.github/REPORTS.md) for
+the publication workflow and manual republishing instructions.
+
 Reproduce the GitHub environment from the repository root:
 
 ```bash

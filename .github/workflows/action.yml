@@ -83,3 +83,17 @@ jobs:
           name: gazebo-navigation-results
           path: ${{ steps.results.outputs.directory }}/
           if-no-files-found: error
+      - name: Link the published report
+        if: always()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo '## Test report'
+            echo '[Open the latest completed build report](https://mleegwt.github.io/karaburan/)'
+            echo
+            echo "[Download this build's report ZIP under Artifacts]($RUN_URL)"
+            echo
+            echo 'The report page is updated by Publish test report after this build completes.'
+            echo 'Check the branch, commit and build number shown on the page.'
+          } >> "$GITHUB_STEP_SUMMARY"
