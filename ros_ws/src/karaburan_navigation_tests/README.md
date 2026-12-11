@@ -222,6 +222,8 @@ It does not claim coverage of either complete route. Startup, readiness, sailing
 and cleanup share one budget: the runner has 95 seconds, the supervisor allows
 100 seconds before cleanup, and an outer watchdog sends TERM at 115 seconds and
 KILL five seconds later. Exceeding the deadline or missing evidence fails CI.
+Readiness requires the waypoint follower to be lifecycle-active; an action
+server being discoverable is not enough. This wait shares the same deadline.
 No live map, browser, RViz or recording is started for these tests.
 
 Download `gps-replay.html` from the report artifacts first. It is self-contained

@@ -12,6 +12,8 @@ from ament_index_python.packages import get_package_share_directory
 from geographic_msgs.msg import GeoPoint
 from geometry_msgs.msg import Point
 from karaburan_navigation_tests.gps_geometry import enu, geographic, map_basis, scenario
+from lifecycle_msgs.msg import State
+from lifecycle_msgs.srv import GetState
 from nav2_msgs.action import FollowGPSWaypoints
 from nav_msgs.msg import Path
 from navigation.gps_shuttle import make_geo_pose
@@ -38,6 +40,7 @@ class GpsRunner(Node):
         self.current_waypoint = None
         self.client = ActionClient(self, FollowGPSWaypoints, '/follow_gps_waypoints')
         self.from_ll = self.create_client(FromLL, '/fromLL')
+        self.navigation_state = self.create_client(GetState, '/waypoint_follower/get_state')
         self.create_subscription(NavSatFix, '/fix/valid', self.fix, 10)
         self.create_subscription(Imu, '/imu/data', self.imu, 10)
         self.create_subscription(Path, '/plan', self.plan, 10)
@@ -119,10 +122,23 @@ class GpsRunner(Node):
                                 'waypoint': index, 'kind': 'waypoint_active'})
             self.current_waypoint = index
 
+    def wait_for_navigation(self, deadline):
+        """Wait for lifecycle activation; DDS action discovery alone is insufficient."""
+        self.spin_until(lambda: bool(self.samples) and self.client.server_is_ready()
+                        and self.from_ll.service_is_ready()
+                        and self.navigation_state.service_is_ready(), deadline)
+        while time.monotonic() < deadline:
+            future = self.navigation_state.call_async(GetState.Request())
+            self.spin_until(future.done, deadline)
+            response = future.result()
+            if response is not None and response.current_state.id == State.PRIMARY_STATE_ACTIVE:
+                return
+            rclpy.spin_once(self, timeout_sec=0.05)
+        raise TimeoutError('GPS scenario wall-clock deadline exceeded')
+
     def run(self, deadline):
         """Send one finite GPS action, retaining its actual completion status."""
-        self.spin_until(lambda: bool(self.samples) and self.client.server_is_ready()
-                        and self.from_ll.service_is_ready(), deadline)
+        self.wait_for_navigation(deadline)
         while not self.calibrate(deadline):
             rclpy.spin_once(self, timeout_sec=0.1)
         route = self.route['route']
