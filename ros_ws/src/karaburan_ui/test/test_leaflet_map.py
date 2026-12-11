@@ -1,7 +1,9 @@
+import json
 import math
 from pathlib import Path
+from types import SimpleNamespace
 
-from karaburan_ui.leaflet_map import map_point_to_wgs84
+from karaburan_ui.leaflet_map import map_point_to_wgs84, MapState
 
 
 PACKAGE_DIR = Path(__file__).parents[1]
@@ -32,3 +34,16 @@ def test_map_point_conversion_preserves_origin_and_moves_east():
     latitude, longitude = map_point_to_wgs84(10.0, 0.0, *origin)
     assert math.isclose(latitude, origin[0])
     assert longitude > origin[1]
+
+
+def test_plan_projection_uses_navsat_frame_instead_of_world_origin():
+    state = MapState(52.0436549, 4.7416484)
+    position = SimpleNamespace(x=2.0, y=3.0)
+    message = SimpleNamespace(poses=[SimpleNamespace(pose=SimpleNamespace(position=position))])
+    state.update_plan(message)
+    assert json.loads(state.to_json())['plan'] == []
+    state.set_plan_projection([[52, 4], [52, 4.0001], [52.0001, 4]])
+    state.update_plan(message)
+    point = json.loads(state.to_json())['plan'][0]
+    assert math.isclose(point[0], 52.00003)
+    assert math.isclose(point[1], 4.00002)

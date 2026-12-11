@@ -176,12 +176,17 @@ ros2 launch karaburan_simulation sim.launch.py with_map:=true
 ```
 
 The map opens locally and is also available at `http://<sim-host>:8088`. Its
-configured WGS84 origin matches
-`karaburan_simulation/worlds/world.sdf`. Map tiles are visual context only:
+configured WGS84 origin is read from the selected simulation world, including
+Ravensberg (`52.0436549 N, 4.7416484 E`). Local Nav2 plan coordinates are
+anchored through the running `/toLL` service. The simulator does not open a
+browser automatically. Map tiles are visual context only:
 navigation continues to use ROS topics and local `map`/`odom` frames if the
 internet connection or tile service is unavailable. The default
 OpenStreetMap tile service is intended only for normal interactive viewing; do
 not use it for bulk download or offline prefetching.
+
+For a downloadable, offline GPS test replay with the retained island geometry,
+see [GPS route tests](ros_ws/src/karaburan_navigation_tests/README.md#gps-route-tests).
 
 ## Manual control via partial setup
 

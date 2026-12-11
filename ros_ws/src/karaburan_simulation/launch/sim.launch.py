@@ -5,6 +5,7 @@
 #
 
 import os
+import xml.etree.ElementTree as ET
 
 from ament_index_python.packages import get_package_share_directory
 from karaburan_bringup.launch_arguments import (
@@ -17,6 +18,7 @@ from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
     IncludeLaunchDescription,
+    OpaqueFunction,
     TimerAction,
 )
 from launch.conditions import IfCondition, UnlessCondition
@@ -28,6 +30,21 @@ from launch.substitutions import (
 )
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
+
+
+def launch_geographic_map(context):
+    """Read the selected world's origin, including generated Ravensberg worlds."""
+    world = ET.parse(LaunchConfiguration('world_sdf').perform(context))
+    coordinates = world.find('.//spherical_coordinates')
+    ui_dir = get_package_share_directory('karaburan_ui')
+    return [IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(ui_dir, 'launch', 'leaflet_map.launch.py')),
+        launch_arguments={
+            'use_sim_time': 'true', 'open_browser': 'false',
+            'origin_latitude': coordinates.findtext('latitude_deg'),
+            'origin_longitude': coordinates.findtext('longitude_deg'),
+        }.items(),
+    )]
 
 
 def generate_launch_description():
@@ -63,7 +80,6 @@ def generate_launch_description():
     with_rviz = LaunchConfiguration('with_rviz')
     bringup_dir = get_package_share_directory('karaburan_bringup')
     nav_dir = get_package_share_directory('navigation')
-    ui_dir = get_package_share_directory('karaburan_ui')
     nav_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(nav_dir, 'launch', 'nav2_stack.launch.py')
@@ -127,14 +143,7 @@ def generate_launch_description():
     )
     delayed_map = TimerAction(
         period=10.0,
-        actions=[
-            IncludeLaunchDescription(
-                PythonLaunchDescriptionSource(
-                    os.path.join(ui_dir, 'launch', 'leaflet_map.launch.py')
-                ),
-                launch_arguments={'use_sim_time': 'true'}.items(),
-            )
-        ],
+        actions=[OpaqueFunction(function=launch_geographic_map)],
         condition=IfCondition(with_map),
     )
 

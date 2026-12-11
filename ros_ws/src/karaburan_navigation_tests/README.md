@@ -213,6 +213,73 @@ regression suite exercises blocked-callback cleanup and repeated cold restarts.
 Scenario teardown also drains the complete launch process group so that a
 Gazebo child cannot remain running after its launch parent exits.
 
+## GPS route tests
+
+The normal `run_simulation_tests.sh` command also runs `gps_smoke`: two short
+successive WGS84 waypoints in the real Ravensberg world. This exercises the
+`FollowGPSWaypoints` action, geographic conversion, Nav2 and waypoint transition.
+It does not claim coverage of either complete route. Startup, readiness, sailing
+and cleanup share one budget: the runner has 95 seconds, the supervisor allows
+100 seconds before cleanup, and an outer watchdog sends TERM at 115 seconds and
+KILL five seconds later. Exceeding the deadline or missing evidence fails CI.
+Readiness requires the waypoint follower to be lifecycle-active; an action
+server being discoverable is not enough. This wait shares the same deadline.
+No live map, browser, RViz or recording is started for these tests.
+
+Download `gps-replay.html` from the report artifacts first. It is self-contained
+and works offline, with a north-up source geometry map, numbered requested GPS
+waypoints, timestamped Nav2 plans, actual GPS track, boat heading, time slider,
+playback speed, waypoint arrivals and hull-overlap markers. The combined
+`report.html` also embeds the replay. Each GPS run adds a static SVG to the
+existing evidence gallery and includes its diagnostic logs in its JUnit case. No map tiles, CDN scripts or ROS server
+are needed for replay. `gps.junit.xml`, per-scenario JSON and launch/runner logs
+remain available for automation and diagnostics, including failed runs.
+
+Complete routes are opt-in and never added to the normal manoeuvre set:
+
+```bash
+repository_root="$(git rev-parse --show-toplevel)"
+bash "$repository_root/ros_ws/install/karaburan_navigation_tests/share/karaburan_navigation_tests/scripts/run_gps_tests.sh" \
+  "$repository_root/test-results-$(date +%Y%m%d%H%M%S)"
+```
+
+Use `--route shuttle` for one finite A-B-A run in the legacy open-water world,
+or `--route ravensberg` for one finite 1-2-3-4-1 run in Ravensberg. Both use the
+same route constants as the interactive GPS commands. The complete-route wall
+timeout defaults to 1800 seconds **per route**, including readiness. Adjust it
+explicitly when needed, for example:
+
+```bash
+bash "$repository_root/ros_ws/install/karaburan_navigation_tests/share/karaburan_navigation_tests/scripts/run_gps_tests.sh" \
+  "$repository_root/test-results-$(date +%Y%m%d%H%M%S)" \
+  --route ravensberg --route-timeout 2400
+```
+
+These are real distances and normal vessel/controller speeds. Actual speed-up
+depends on the host; the report records wall time, simulated time and their
+ratio rather than promising a fixed acceleration. At 0.25 m/s the roughly
+245-metre Ravensberg circuit alone requires about 16 minutes of simulated
+sailing before detours and turns. Two straight waypoint chords cross retained
+land, so a safe route must deviate from the requested waypoint polygon.
+
+Ravensberg evidence uses origin `52.0436549 N, 4.7416484 E` and WGS84 local
+tangent-plane coordinates matching Gazebo. The source shoreline retains its
+documented simplified projection. Three `/fromLL` probes calibrate Nav2's
+actual local frame; the report also checks plan starts against the GPS trace.
+Do not treat the first received GPS fix as the world's geographic origin.
+
+Acceptance requires successful action completion with no missed waypoints,
+ordered measured arrivals within 0.6 metres, finite GPS evidence, geographically
+aligned plans and an independent swept-hull check. The padded 0.56 x 0.30 metre
+Nav2 hull is checked at interpolated 5 cm / 0.05 rad intervals with an extra
+4 cm sampling margin, including between GPS samples. Every retained island,
+the shoreline and source scenario navigation extents are checked, including
+islands with no Gazebo collision and lily-pad navigation-only extents. A
+geometric violation fails even if the ROS action succeeds. The legacy shuttle
+world has no surveyed land geometry; the report explicitly excludes island
+coverage there. These checks cover the repository's simplified geometry, not
+omitted real-world islands or survey accuracy.
+
 ## CI policy
 
 The deterministic metric tests run in every normal `colcon test` and therefore
@@ -227,6 +294,17 @@ runner. A failed scenario or missing result fails the job. The single HTML
 report, original and merged JUnit files, logs, and every passed/failed SVG are
 uploaded together, including when tests fail. The ordinary package/lint job
 continues to run separately.
+
+When Pages is enabled for the repository, **Publish test report** publishes
+the completed build's HTML, all evidence images and a flat ZIP download to
+that repository's configured Pages URL. The build summary links to it; forks
+and custom domains are resolved automatically. Without Pages, CI and the
+original Actions artifact remain available.
+Failed tests are published too. A missing report produces a diagnostic page
+instead of leaving an older green report visible. Branch, commit, run number
+and timestamps identify the displayed build. The original Actions artifact is
+retained as well. See [published test reports](../../../.github/REPORTS.md) for
+the publication workflow and manual republishing instructions.
 
 Reproduce the GitHub environment from the repository root:
 

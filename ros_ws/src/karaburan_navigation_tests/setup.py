@@ -16,6 +16,7 @@ setup(
         ('share/' + package_name + '/launch', glob('launch/*.launch.py')),
         ('share/' + package_name + '/scenarios', glob('scenarios/*.sdf')),
         ('share/' + package_name + '/scripts', glob('scripts/*.sh')),
+        ('share/' + package_name + '/web', glob('web/*.html')),
         ('share/' + package_name, ['package.xml', 'README.md']),
     ],
     install_requires=['setuptools'],
@@ -27,6 +28,8 @@ setup(
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
+            'gps_test_runner = karaburan_navigation_tests.gps_runner:main',
+            'gps_test_suite = karaburan_navigation_tests.gps_suite:main',
             'maneuver_test_runner = '
             'karaburan_navigation_tests.maneuver_test_runner:main',
             'maneuver_test_report = '
