@@ -52,16 +52,35 @@ def test_teardown_kills_a_gazebo_child_after_its_launch_parent_exits(tmp_path):
     ], start_new_session=True)
     try:
         deadline = time.monotonic() + 3.0
-        while not pid_file.exists() and time.monotonic() < deadline:
+        child_pid = None
+        while time.monotonic() < deadline:
+            try:
+                value = pid_file.read_text().strip()
+            except FileNotFoundError:
+                value = ''
+            if value:
+                child_pid = int(value)
+                break
             time.sleep(0.01)
-        child_pid = int(pid_file.read_text())
+        assert child_pid is not None, 'The launch child did not publish its PID'
         result = subprocess.run(
             ['bash', '-c', cleanup + '\nstop_group "$1"', 'cleanup', str(launch.pid)],
             capture_output=True, text=True, timeout=15)
         assert result.returncode == 0, result.stdout + result.stderr
         launch.wait(timeout=2.0)
         child_status = Path(f'/proc/{child_pid}/stat')
-        assert not child_status.exists() or child_status.read_text().split()[2] == 'Z'
+        # SIGKILL delivery is asynchronous. Wait for actual exit, rather than
+        # sampling a runnable child immediately after the signal was sent.
+        deadline = time.monotonic() + 2.0
+        while True:
+            try:
+                state = child_status.read_text().split()[2]
+            except FileNotFoundError:
+                break
+            if state == 'Z':
+                break
+            assert time.monotonic() < deadline, f'Child {child_pid} is still in state {state}'
+            time.sleep(0.01)
     finally:
         try:
             os.killpg(launch.pid, signal.SIGKILL)

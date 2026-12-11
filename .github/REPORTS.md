@@ -5,12 +5,21 @@ completed build report** in its summary. The link is read from the current
 repository's GitHub Pages configuration; forks and custom domains use their
 own configured address. The page identifies the source branch,
 commit, run number, attempt, timestamps and build result. It contains the same
-JUnit report and evidence as the build's `gazebo-navigation-results` artifact.
+JUnit results from both `jazzy_build` and `gazebo_simulation`, with a summary
+per job and all failure details rendered by junit2html. Identical tests run in
+both jobs remain separate executions; one passing run cannot hide a failure
+in the other job. Canonical CMake xUnit files are included once; CTest's
+aggregate `Testing/*/Test.xml` is not counted again.
 Standalone screenshots are embedded too, and all evidence remains downloadable.
 
 Use **Download ZIP** on the page for a flat archive containing `report.html`,
 JUnit XML, logs, original evidence and `publication.json`. The original Actions
 artifact also remains available on the source build's **Artifacts** list.
+The jobs upload `jazzy-build-results` and `gazebo-navigation-results`, even
+when tests fail. The published ZIP includes the combined `junit.xml`, the
+original `jazzy.junit.xml` and `gazebo.junit.xml`, individual package XML files,
+and plain-text package logs. Missing job results create explicit failed cases.
+
 The short GPS integration test contributes its own JUnit case to that same
 combined report. Its static `<scenario>.svg` appears with the other evidence
 images, while **GPS map replay** opens the embedded offline time-slider view.
@@ -52,6 +61,8 @@ present on the default branch for automatic `workflow_run` triggers.
 Run the deterministic packaging checks locally:
 
 ```bash
-python3 -m unittest discover -s .github/scripts -p 'test_prepare_pages_report.py' -v
+python3 -m venv .report-tools
+.report-tools/bin/pip install junit2html==31.1.4
+.report-tools/bin/python -m unittest discover -s .github/scripts -p 'test_*report.py' -v
 node --test .github/scripts/test_report_links.cjs
 ```

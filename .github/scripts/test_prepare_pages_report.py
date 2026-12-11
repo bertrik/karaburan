@@ -138,10 +138,99 @@ class PublicationTests(unittest.TestCase):
                     self.assertIn(base64.b64encode(svg).decode(), offline)
                     self.assertIn('gps_smoke', archive.read('junit.xml').decode())
 
+    def test_combined_jobs_keep_gps_replay_counts_logs_and_flat_zip(self):
+        jazzy = self.root / 'jazzy'
+        jazzy.mkdir()
+        (jazzy / 'jazzy.junit.xml').write_text(
+            '<testsuite><testcase name="jazzy-check"/></testsuite>')
+        (jazzy / 'jazzy-package.log').write_text('Jazzy package log')
+        for failed in (False, True):
+            with self.subTest(failed=failed):
+                self.fixture()
+                replay = '<html><body>GPS replay<script>/* offline player */</script></body></html>'
+                (self.report / 'gps-replay.html').write_text(replay)
+                (self.report / 'gps_smoke.json').write_text(json.dumps({'passed': not failed}))
+                (self.report / 'gps_smoke.launch.log').write_text('GPS startup log')
+                svg = b'<svg xmlns="http://www.w3.org/2000/svg"><text>GPS smoke</text></svg>'
+                (self.report / 'gps_smoke.svg').write_bytes(svg)
+                error = '<failure message="GPS deadline exceeded"/>' if failed else ''
+                junit = (self.report / 'junit.xml').read_text().replace(
+                    '</testsuite>', f'<testcase name="gps_smoke">{error}</testcase></testsuite>')
+                (self.report / 'junit.xml').write_text(junit)
+                output = self.root / ('combined-failed' if failed else 'combined-passed')
+                result = prepare(self.report, output, RUN, jazzy)
+                self.assertEqual(result['tests']['total'], 4)
+                self.assertEqual(result['tests']['failed'], int(failed))
+                self.assertEqual(result['job_reports']['jazzy_build']['total'], 1)
+                self.assertEqual(result['job_reports']['gazebo_simulation']['total'], 3)
+                published = (output / 'report.html').read_text(encoding='utf-8')
+                self.assertEqual(published.count('id="gps-replay"'), 1)
+                self.assertIn(html.escape(replay, quote=True), published)
+                self.assertIn('href="#gps-replay"', published)
+                self.assertIn('download href="gps-replay.html"', published)
+                self.assertIn('jazzy-package.log', published)
+                if failed:
+                    self.assertIn('#991b1b', published)
+                with ZipFile(output / result['zip_name']) as archive:
+                    self.assertTrue(all('/' not in name for name in archive.namelist()))
+                    for name in ('gps-replay.html', 'gps_smoke.json',
+                                 'gps_smoke.launch.log', 'gps_smoke.svg'):
+                        self.assertEqual(archive.read(name), (self.report / name).read_bytes())
+                    offline = archive.read('report.html').decode()
+                    self.assertIn(html.escape(replay, quote=True), offline)
+                    self.assertIn(base64.b64encode(svg).decode(), offline)
+                    self.assertIn('gps_smoke', archive.read('junit.xml').decode())
+                    self.assertIn('jazzy.junit.xml', archive.namelist())
+                    self.assertIn('gazebo.junit.xml', archive.namelist())
+
     def test_artifact_cannot_introduce_a_subdirectory_or_symlink(self):
         (self.report / 'nested').mkdir()
         with self.assertRaisesRegex(ValueError, 'flat directory'):
             prepare(self.report, self.output, RUN)
+
+    def test_jazzy_failure_is_visible_beside_green_gazebo_tests(self):
+        self.fixture()
+        jazzy = self.root / 'jazzy'
+        jazzy.mkdir()
+        (jazzy / 'jazzy.junit.xml').write_text(
+            '<testsuite><testcase name="voyage"><failure message="cleanup failed">'
+            'child still running</failure></testcase>'
+            '<testcase name="copyright"><skipped/></testcase></testsuite>')
+        (jazzy / 'jazzy-navigation-stdout_stderr.log').write_text('child still running\n')
+        result = prepare(self.report, self.output, RUN, jazzy)
+        self.assertEqual(result['tests'], {'total': 4, 'passed': 1, 'failed': 1, 'skipped': 2})
+        self.assertEqual(result['job_reports']['jazzy_build']['failed'], 1)
+        self.assertEqual(result['job_reports']['gazebo_simulation']['failed'], 0)
+        document = (self.output / 'report.html').read_text()
+        self.assertIn('child still running', document)
+        self.assertIn('jazzy_build', document)
+        self.assertIn('gazebo_simulation', document)
+        self.assertIn('jazzy-navigation-stdout_stderr.log', document)
+        self.assertIn('#991b1b', document)
+        self.assertEqual(result['embedded_images'], 1)
+        with ZipFile(self.output / result['zip_name']) as archive:
+            self.assertIn('jazzy.junit.xml', archive.namelist())
+            self.assertIn('gazebo.junit.xml', archive.namelist())
+            self.assertIn('child still running', archive.read('report.html').decode())
+            self.assertTrue(all('/' not in n for n in archive.namelist()))
+
+    def test_missing_jazzy_artifact_cannot_leave_a_green_report(self):
+        self.fixture()
+        result = prepare(self.report, self.output, RUN, self.root / 'missing-jazzy')
+        self.assertEqual(result['report_state'], 'incomplete')
+        self.assertEqual(result['tests']['failed'], 1)
+        self.assertIn('Missing or invalid jazzy_build results',
+                      (self.output / 'report.html').read_text())
+
+    def test_identical_test_names_from_different_jobs_are_not_deduplicated(self):
+        self.fixture()
+        jazzy = self.root / 'jazzy'
+        jazzy.mkdir()
+        (jazzy / 'jazzy.junit.xml').write_bytes((self.report / 'junit.xml').read_bytes())
+        result = prepare(self.report, self.output, RUN, jazzy)
+        self.assertEqual(result['tests']['total'], 4)
+        self.assertEqual(result['job_reports']['jazzy_build']['total'], 2)
+        self.assertEqual(result['job_reports']['gazebo_simulation']['total'], 2)
 
 
 if __name__ == '__main__':
