@@ -12,7 +12,7 @@ from prepare_pages_report import prepare, sha256
 
 RUN = {
     'id': 42, 'run_number': 12, 'run_attempt': 1,
-    'html_url': 'https://github.com/mleegwt/karaburan/actions/runs/42',
+    'html_url': 'https://github.com/upstream-organisation/navigation/actions/runs/42',
     'head_branch': 'codex/report<&>', 'head_sha': '1234567890abcdef',
     'conclusion': 'success', 'run_started_at': '2026-12-11T00:00:00Z',
     'updated_at': '2026-12-11T00:05:00Z', 'jobs': [],

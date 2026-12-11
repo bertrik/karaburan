@@ -58,10 +58,15 @@ jobs:
   gazebo_simulation:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    permissions:
+      contents: read
+      pages: read
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
+      - name: Test repository-independent report links
+        run: node --test .github/scripts/test_report_links.cjs
       - name: Build Gazebo and software-rendering test environment
         run: docker build --pull -f docker/Dockerfile.ros-jazzy-simulation -t karaburan-simulation-test .
       - name: Run the complete Gazebo navigation suite
@@ -85,15 +90,8 @@ jobs:
           if-no-files-found: error
       - name: Link the published report
         if: always()
-        env:
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          {
-            echo '## Test report'
-            echo '[Open the latest completed build report](https://mleegwt.github.io/karaburan/)'
-            echo
-            echo "[Download this build's report ZIP under Artifacts]($RUN_URL)"
-            echo
-            echo 'The report page is updated by Publish test report after this build completes.'
-            echo 'Check the branch, commit and build number shown on the page.'
-          } >> "$GITHUB_STEP_SUMMARY"
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const {writeReportLinks} = require('./.github/scripts/report_links.cjs');
+            await writeReportLinks({github, context, core});

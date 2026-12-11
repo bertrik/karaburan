@@ -35,7 +35,9 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
       - name: Test report packaging
-        run: python3 -m unittest discover -s .github/scripts -p 'test_prepare_pages_report.py' -v
+        run: |
+          python3 -m unittest discover -s .github/scripts -p 'test_prepare_pages_report.py' -v
+          node --test .github/scripts/test_report_links.cjs
       - name: Select the completed build and report artifact
         id: source
         uses: actions/github-script@v8
@@ -51,6 +53,13 @@ jobs:
             if (run.name !== 'ROS2 Jazzy Build' || run.status !== 'completed' ||
                 run.head_repository.full_name !== `${repo.owner}/${repo.repo}`) {
               throw new Error('Expected a completed build from this repository');
+            }
+            const {getPagesUrl} = require('./.github/scripts/report_links.cjs');
+            if (!await getPagesUrl({github, repo})) {
+              core.setOutput('current', 'false');
+              core.summary.addRaw('Pages is not available for this repository. The build report remains downloadable under Artifacts.');
+              await core.summary.write();
+              return;
             }
             const {data: recent} = await github.rest.actions.listWorkflowRuns({
               ...repo, workflow_id: 'action.yml', status: 'completed', per_page: 100

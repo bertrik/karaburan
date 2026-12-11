@@ -228,8 +228,11 @@ report, original and merged JUnit files, logs, and every passed/failed SVG are
 uploaded together, including when tests fail. The ordinary package/lint job
 continues to run separately.
 
-After every completed build, **Publish test report** publishes its HTML, all
-evidence images and a flat ZIP download to <https://mleegwt.github.io/karaburan/>.
+When Pages is enabled for the repository, **Publish test report** publishes
+the completed build's HTML, all evidence images and a flat ZIP download to
+that repository's configured Pages URL. The build summary links to it; forks
+and custom domains are resolved automatically. Without Pages, CI and the
+original Actions artifact remain available.
 Failed tests are published too. A missing report produces a diagnostic page
 instead of leaving an older green report visible. Branch, commit, run number
 and timestamps identify the displayed build. The original Actions artifact is
