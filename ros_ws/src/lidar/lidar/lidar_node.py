@@ -70,8 +70,8 @@ class MysteryLidar:
     def poll(self) -> bytes | None:
         num = self.serial.in_waiting
         if num == 0 and not self.frames:
-            # chill a bit and let bytes accumulate in the serial buffer
-            time.sleep(0.001)
+            # Accumulate approximately one packet without 1000 idle wakeups/s.
+            time.sleep(0.005)
         elif num:
             data = self.serial.read(num)
             for b in data:

@@ -79,3 +79,13 @@ def test_serial_read_retains_frames_from_latest_rotation(monkeypatch, count):
     for frame in frames[-36:]:
         assert lidar.poll() == frame
     assert port.reads == 1
+
+
+def test_empty_serial_buffer_avoids_busy_polling(monkeypatch):
+    sleeps = []
+    port = SimpleNamespace(in_waiting=0)
+    monkeypatch.setattr(driver.serial, 'Serial', lambda *args, **kwargs: port)
+    monkeypatch.setattr(driver.time, 'sleep', sleeps.append)
+    lidar = MysteryLidar('/dev/test-lidar')
+    assert lidar.poll() is None
+    assert sleeps == [0.005]

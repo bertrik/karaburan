@@ -68,6 +68,20 @@ for the navigation topic `/imu/data`. Disable both nodes with
 `with_icm20948:=false` when testing without the physical IMU. The former IMU
 driver and its calibration are no longer used.
 
+The physical boat launch uses Cyclone DDS and composes the seven Nav2 servers
+and their lifecycle manager into one isolated component container. Install
+`ros-jazzy-rmw-cyclonedds-cpp` and use the same middleware in diagnostic shells:
+
+```bash
+export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+ros2 launch karaburan_bringup boat.launch.py
+```
+
+For troubleshooting, `navigation_composition:=false` restores separate Nav2
+processes and `navigation_rmw:=rmw_fastrtps_cpp` selects Fast DDS. Neither is
+recommended for the Pi 3. See [Pi 3 runtime measurements](docs/development/pi3_boat_runtime.md)
+for the measured limits, resource settings, and deployment details.
+
 The physical boat enables LiDAR by default. Disable it explicitly with
 `with_lidar:=false` when the sensor is disconnected. The GPS status workaround
 also remains enabled by default; use `fix_status_override_enabled:=false` to

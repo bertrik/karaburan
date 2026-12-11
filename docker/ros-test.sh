@@ -16,6 +16,9 @@ ros2 launch icm20948 icm20948.launch.py --show-args >/tmp/icm20948-args.txt
 ros2 launch karaburan_bringup imu.launch.py --show-args >/tmp/imu-args.txt
 ros2 launch boatcontrol boatcontrol.launch.py --show-args >/tmp/boatcontrol-args.txt
 ros2 launch navigation nav2_stack.launch.py --show-args >/tmp/navigation-args.txt
+ros2 launch navigation nav2_stack.launch.py use_composition:=true --show-args \
+    >/tmp/navigation-composed-args.txt
+grep -q 'use_composition' /tmp/navigation-composed-args.txt
 ros2 launch karaburan_ui leaflet_map.launch.py --show-args >/tmp/leaflet-map-args.txt
 ros2 launch karaburan_simulation ravensberg.launch.py --show-args \
     >/tmp/ravensberg-args.txt

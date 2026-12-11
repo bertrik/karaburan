@@ -15,6 +15,7 @@ def test_runtime_rates_and_ranges_match_boat_hardware():
     assert 'frequency: 10.0' in ekf
     assert 'scan_queue_size: 1' in slam
     assert 'max_laser_range: 10.0' in slam
+    assert 'transform_publish_period: 0.1' in slam
 
 
 def test_navigation_uses_external_slam_lifecycle_and_shortest_path_planner():
@@ -65,6 +66,8 @@ def test_global_costmap_fits_raspberry_pi_memory_budget():
     assert 'width: 100' in planner
     assert 'height: 100' in planner
     assert 'resolution: 0.1' in planner
+    assert 'update_frequency: 1.0' in planner
+    assert 'publish_frequency: 1.0' in planner
 
 
 def test_lidar_obstacles_feed_both_costmaps_and_controller():
@@ -75,6 +78,8 @@ def test_lidar_obstacles_feed_both_costmaps_and_controller():
 
     assert 'plugins: ["obstacle_layer", "inflation_layer"]' in controller
     assert 'observation_sources: scan' in controller
+    assert 'update_frequency: 10.0' in controller
+    assert 'publish_frequency: 2.0' in controller
     assert 'topic: /scan' in controller
     assert 'marking: true' in controller
     assert 'clearing: true' in controller

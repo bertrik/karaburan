@@ -14,6 +14,8 @@ RUN apt-get update \
         ros-jazzy-imu-filter-madgwick \
         ros-jazzy-nav2-msgs \
         ros-jazzy-lifecycle-msgs \
+        ros-jazzy-rclcpp-components \
+        ros-jazzy-rmw-cyclonedds-cpp \
         ros-jazzy-robot-localization \
         ros-jazzy-tf2-ros-py \
         ros-jazzy-rosbag2-storage-mcap \
