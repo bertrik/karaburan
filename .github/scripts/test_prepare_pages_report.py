@@ -101,6 +101,50 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'flat directory'):
             prepare(self.report, self.output, RUN)
 
+    def test_jazzy_failure_is_visible_beside_green_gazebo_tests(self):
+        self.fixture()
+        jazzy = self.root / 'jazzy'
+        jazzy.mkdir()
+        (jazzy / 'jazzy.junit.xml').write_text(
+            '<testsuite><testcase name="voyage"><failure message="cleanup failed">'
+            'child still running</failure></testcase>'
+            '<testcase name="copyright"><skipped/></testcase></testsuite>')
+        (jazzy / 'jazzy-navigation-stdout_stderr.log').write_text('child still running\n')
+        result = prepare(self.report, self.output, RUN, jazzy)
+        self.assertEqual(result['tests'], {'total': 4, 'passed': 1, 'failed': 1, 'skipped': 2})
+        self.assertEqual(result['job_reports']['jazzy_build']['failed'], 1)
+        self.assertEqual(result['job_reports']['gazebo_simulation']['failed'], 0)
+        document = (self.output / 'report.html').read_text()
+        self.assertIn('child still running', document)
+        self.assertIn('jazzy_build', document)
+        self.assertIn('gazebo_simulation', document)
+        self.assertIn('jazzy-navigation-stdout_stderr.log', document)
+        self.assertIn('#991b1b', document)
+        self.assertEqual(result['embedded_images'], 1)
+        with ZipFile(self.output / result['zip_name']) as archive:
+            self.assertIn('jazzy.junit.xml', archive.namelist())
+            self.assertIn('gazebo.junit.xml', archive.namelist())
+            self.assertIn('child still running', archive.read('report.html').decode())
+            self.assertTrue(all('/' not in n for n in archive.namelist()))
+
+    def test_missing_jazzy_artifact_cannot_leave_a_green_report(self):
+        self.fixture()
+        result = prepare(self.report, self.output, RUN, self.root / 'missing-jazzy')
+        self.assertEqual(result['report_state'], 'incomplete')
+        self.assertEqual(result['tests']['failed'], 1)
+        self.assertIn('Missing or invalid jazzy_build results',
+                      (self.output / 'report.html').read_text())
+
+    def test_identical_test_names_from_different_jobs_are_not_deduplicated(self):
+        self.fixture()
+        jazzy = self.root / 'jazzy'
+        jazzy.mkdir()
+        (jazzy / 'jazzy.junit.xml').write_bytes((self.report / 'junit.xml').read_bytes())
+        result = prepare(self.report, self.output, RUN, jazzy)
+        self.assertEqual(result['tests']['total'], 4)
+        self.assertEqual(result['job_reports']['jazzy_build']['total'], 2)
+        self.assertEqual(result['job_reports']['gazebo_simulation']['total'], 2)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -36,7 +36,11 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
       - name: Test report packaging
         run: |
-          python3 -m unittest discover -s .github/scripts -p 'test_prepare_pages_report.py' -v
+          python3 -m venv "$RUNNER_TEMP/report-tools"
+          "$RUNNER_TEMP/report-tools/bin/pip" install junit2html==31.1.4
+          echo "$RUNNER_TEMP/report-tools/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/report-tools/bin/python" -m unittest discover \
+            -s .github/scripts -p 'test_*report.py' -v
           node --test .github/scripts/test_report_links.cjs
       - name: Select the completed build and report artifact
         id: source
@@ -76,8 +80,10 @@ jobs:
             const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts,
               {...repo, run_id, per_page: 100});
             const artifact = artifacts.find(a => a.name === 'gazebo-navigation-results' && !a.expired);
+            const jazzy = artifacts.find(a => a.name === 'jazzy-build-results' && !a.expired);
             core.setOutput('run_id', String(run_id));
             core.setOutput('artifact', artifact ? artifact.name : '');
+            core.setOutput('jazzy_artifact', jazzy ? jazzy.name : '');
             const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun,
               {...repo, run_id, per_page: 100});
             const metadata = Object.fromEntries([
@@ -95,11 +101,20 @@ jobs:
           path: downloaded-report
           github-token: ${{ github.token }}
           run-id: ${{ steps.source.outputs.run_id }}
+      - name: Download the Jazzy package results
+        if: steps.source.outputs.current == 'true' && steps.source.outputs.jazzy_artifact != ''
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ steps.source.outputs.jazzy_artifact }}
+          path: downloaded-jazzy
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.run_id }}
       - name: Assemble the page and flat ZIP download
         if: steps.source.outputs.current == 'true'
         run: |
           python3 .github/scripts/prepare_pages_report.py \
-            --report-dir downloaded-report --run-metadata report-run.json --output _site
+            --report-dir downloaded-report --jazzy-report-dir downloaded-jazzy \
+            --run-metadata report-run.json --output _site
       - name: Configure GitHub Pages
         if: steps.source.outputs.current == 'true'
         uses: actions/configure-pages@v6
