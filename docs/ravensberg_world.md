@@ -177,9 +177,11 @@ approximately 10% change budget while adding all four static object types.
 - Lily-pad fields have no physical collision in the performance-oriented
   cluster representation. Consumers must respect their semantic navigation
   extents.
-- Route existence is not validated yet. That belongs to Milestone 3.
-- The optional Leaflet UI still has the legacy WGS84 origin. Keep `with_map`
-  disabled for Ravensberg until that UI becomes scenario-origin aware.
+- Complete GPS routes can be exercised separately using the
+  [GPS test runner](../ros_ws/src/karaburan_navigation_tests/README.md#gps-route-tests).
+  The short standard GPS test does not establish full-route reachability.
+- The optional Leaflet UI reads the selected world's geographic origin and
+  calibrates local Nav2 plans through `/toLL`; `with_map:=true` supports Ravensberg.
 - SVG labels are limited to the twelve largest candidates and labels less than
   40 pixels apart are suppressed. All polygons and IDs remain machine-readable
   in metadata.

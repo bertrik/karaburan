@@ -24,6 +24,19 @@ fi
 
 mv "$report_root/junit.xml" "$report_root/maneuver.junit.xml"
 
+# Charge startup, readiness, sailing and cleanup to one hard wall-clock budget.
+# Timeout is a failure, never a skipped or passing GPS test. A missing XML is
+# turned into an explicit failed case by the report merger below.
+set +e
+timeout --signal=TERM --kill-after=5s 115s \
+  ros2 run karaburan_navigation_tests gps_test_suite \
+    --mode smoke --output "$report_root" >"$report_root/gps-suite.log" 2>&1
+gps_status=$?
+set -e
+if [[ $gps_status -ne 0 ]]; then
+  status=1
+fi
+
 set +e
 (
   cd "$workspace_root"
@@ -49,6 +62,7 @@ done
 
 ros2 run karaburan_navigation_tests junit_html_report \
   --input "$report_root/maneuver.junit.xml" \
+  --input "$report_root/gps.junit.xml" \
   --input "$report_root/karaburan_navigation_tests.junit.xml" \
   --input "$report_root/navigation.junit.xml" \
   --input "$report_root/karaburan_simulation.junit.xml" \

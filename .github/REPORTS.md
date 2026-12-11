@@ -19,6 +19,15 @@ The jobs upload `jazzy-build-results` and `gazebo-navigation-results`, even
 when tests fail. The published ZIP includes the combined `junit.xml`, the
 original `jazzy.junit.xml` and `gazebo.junit.xml`, individual package XML files,
 and plain-text package logs. Missing job results create explicit failed cases.
+
+The short GPS integration test contributes its own JUnit case to that same
+combined report. Its static `<scenario>.svg` appears with the other evidence
+images, while **GPS map replay** opens the embedded offline time-slider view.
+Use **Download GPS replay** for the standalone HTML or **Download ZIP** for
+all GPS traces, logs, static plots and the replay alongside the other tests.
+A GPS timeout or missing result fails the combined report; it is not shown as
+a passing or skipped test. Complete GPS routes remain opt-in.
+
 Earlier builds remain available there for the configured artifact retention
 period. The website itself retains the latest completed build only.
 

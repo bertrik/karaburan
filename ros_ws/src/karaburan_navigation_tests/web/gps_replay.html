@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Karaburan GPS map replay</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;color:#173042;background:#f4f7f8;margin:0}
+main{max-width:1100px;margin:auto;padding:24px}h1{margin-bottom:4px}
+section{background:white;border:1px solid #cad6dc;border-radius:12px;padding:18px;margin:16px 0}
+button,select{font:inherit;padding:5px 12px;margin:4px;border:1px solid #93aab6;border-radius:6px;background:white}
+input[type=range]{width:min(65vw,700px)}svg{width:100%;height:520px;display:block;background:#e6ecd9;border-radius:8px}
+.fail{color:#ae2727}.pass{color:#17683f}.legend{display:flex;flex-wrap:wrap;gap:18px;font-size:14px}
+.legend span:before{content:'━ ';font-weight:bold}.waypoint:before{color:#aa6b00}.track:before{color:#09855e}
+.plan:before{color:#2676d2}.region:before{color:#b9547e}.warning{color:#674d19}#checks{padding-left:22px}
+code{overflow-wrap:anywhere}a{color:#1264a3}small{color:#476171}
+</style>
+</head>
+<body><main>
+<h1>GPS route replay</h1><p>Karaburan · recorded simulation evidence · works offline</p>
+<p><a id="download" download="gps-replay.html" href="#">Download standalone HTML replay</a></p>
+<section>
+<label>Scenario <select id="scenario"></select></label>
+<strong id="result"></strong><p id="metrics"></p><p id="origin"></p>
+<ul id="checks"></ul><p id="error" class="fail"></p>
+</section>
+<section>
+<div class="legend"><span class="waypoint">Requested GPS waypoint order (not a navigable reference path)</span>
+<span class="plan">Nav2 plan</span><span class="track">Recorded track</span>
+<span class="region">Scenario navigation extents</span></div>
+<svg id="map" role="img" aria-label="North-up map showing islands, waypoints, planned path and recorded boat position"></svg>
+<button id="play">Play</button><button id="restart">Restart</button>
+<label>Speed <select id="speed"><option>1</option><option>5</option><option selected>20</option><option>60</option></select>×</label>
+<button id="zoom">Show entire map</button>
+<div><label>Simulation time <input id="time" type="range" min="0" max="0" value="0" step="1"></label>
+<output id="stamp"></output></div>
+<p id="event" aria-live="polite"></p>
+<p class="warning">The hull check includes all retained islands, even those without a Gazebo collision shape.
+The geographic map is simplified test geometry. A short smoke test does not establish full-route coverage.</p>
+<small id="source"></small>
+</section>
+</main>
+<script id="gps-data" type="application/json">__GPS_DATA__</script>
+<script>
+'use strict';
+const data=JSON.parse(document.getElementById('gps-data').textContent);
+const el=id=>document.getElementById(id), ns='http://www.w3.org/2000/svg';
+let report, playing=false, previous=0, clock=0, entire=false, routeBounds;
+function svg(tag,attrs={},parent=el('map')){
+  const node=document.createElementNS(ns,tag);
+  for(const [key,value] of Object.entries(attrs))node.setAttribute(key,value);
+  parent.appendChild(node);return node;
+}
+function points(list){return list.map(p=>`${p[0]},${-p[1]}`).join(' ')}
+function path(list,color,width=1,dash=''){
+  return svg('polyline',{points:points(list),fill:'none',stroke:color,'stroke-width':width,
+    'stroke-dasharray':dash,'vector-effect':'non-scaling-stroke'});
+}
+function draw(){
+  el('map').replaceChildren();
+  const samples=report.samples||[], index=Number(el('time').value), sample=samples[index];
+  const isRavensberg=report.route.ravensberg;
+  const bounds=entire&&isRavensberg?limits(data.map.outline):routeBounds;
+  let width=Math.max(12,bounds.maxX-bounds.minX);
+  let height=Math.max(12,bounds.maxY-bounds.minY);
+  const margin=Math.max(width,height)*0.12;
+  const x=(bounds.minX+bounds.maxX-width)/2-margin;
+  const y=(bounds.minY+bounds.maxY-height)/2-margin;
+  width+=2*margin;height+=2*margin;
+  el('map').setAttribute('viewBox',`${x} ${y} ${width} ${height}`);
+  if(isRavensberg){
+    svg('polygon',{points:points(data.map.outline),fill:'#d5eef5',stroke:'#607846','stroke-width':1,
+      'vector-effect':'non-scaling-stroke'});
+    for(const island of data.map.islands){
+      const shape=svg('polygon',{points:points(island.points),fill:'#8b9b66',stroke:'#4e6339',
+        'stroke-width':1,'vector-effect':'non-scaling-stroke'});
+      svg('title',{},shape).textContent=island.id;
+    }
+    for(const [name,polygon] of data.map.regions){
+      const shape=svg('polygon',{points:points(polygon),fill:'#b9547e','fill-opacity':0.35,
+        stroke:'#b9547e','stroke-width':1,'vector-effect':'non-scaling-stroke'});
+      svg('title',{},shape).textContent=name;
+    }
+  }else svg('rect',{x,y,width,height,fill:'#d5eef5'});
+  path(report.route.points,'#aa6b00',2,'6 5');
+  const at=sample?sample.time:Infinity;
+  const plan=(report.plans||[]).filter(p=>p.time<=at).at(-1);
+  if(plan)path(plan.points,'#2676d2',2);
+  path(samples.slice(0,index+1).map(p=>[p.x,p.y]),'#09855e',3);
+  const size=Math.max(width,height)/65;
+  report.route.points.forEach((p,i)=>{
+    svg('circle',{cx:p[0],cy:-p[1],r:size*0.65,fill:'#fff',stroke:'#aa6b00',
+      'stroke-width':2,'vector-effect':'non-scaling-stroke'});
+    svg('text',{x:p[0]+size,y:-p[1]-size,'font-size':size*1.6,fill:'#704500'}).textContent=i+1;
+  });
+  for(const violation of report.violations||[]){
+    if(violation.time>at)continue;
+    const node=svg('circle',{cx:violation.x,cy:-violation.y,r:size,fill:'#d52d36'});
+    svg('title',{},node).textContent=`Hull overlap: ${violation.object}`;
+  }
+  if(sample){
+    const c=Math.cos(sample.yaw),s=Math.sin(sample.yaw);
+    const hull=[[0.28,0.15],[0.28,-0.15],[-0.28,-0.15],[-0.28,0.15]]
+      .map(([dx,dy])=>[sample.x+c*dx-s*dy,sample.y+s*dx+c*dy]);
+    svg('polygon',{points:points(hull),fill:'#152f46',stroke:'white','stroke-width':1,
+      'vector-effect':'non-scaling-stroke'});
+    path([[sample.x,sample.y],[sample.x+c*size*2,sample.y+s*size*2]],'#152f46',3);
+  }
+  svg('text',{x:x+size,y:y+size*2,'font-size':size*1.5,fill:'#173042'}).textContent='↑ N · ENU metres';
+  el('stamp').textContent=sample?`${(sample.time-samples[0].time).toFixed(1)} s`:'No trace';
+  const events=(report.arrivals||[]).filter(e=>e.time<=at);
+  el('event').textContent=events.length?`Reached waypoint ${events.at(-1).waypoint+1} of ${report.route.points.length}`:
+    (samples.length?'Waiting for recorded waypoint arrival':'No samples: inspect the runner and launch logs.');
+}
+function select(){
+  report=data.reports[Number(el('scenario').value)];playing=false;entire=false;
+  routeBounds=limits(report.route.points.concat((report.samples||[]).map(p=>[p.x,p.y]),
+    ...(report.plans||[]).map(p=>p.points)));
+  el('play').textContent='Play';el('time').max=Math.max(0,(report.samples||[]).length-1);el('time').value=0;
+  el('result').textContent=report.passed?'PASS':'FAIL';el('result').className=report.passed?'pass':'fail';
+  el('metrics').textContent=`Wall time ${report.wall_seconds.toFixed(1)} s · Simulation ${report.simulated_seconds.toFixed(1)} s · Measured factor ${report.real_time_factor.toFixed(2)}×`;
+  const origin=report.route.origin;
+  el('origin').textContent=`World origin ${origin.latitude_deg.toFixed(7)} N, ${origin.longitude_deg.toFixed(7)} E. Plans transformed from the actual Nav2 frame using /fromLL.`;
+  el('checks').replaceChildren();
+  for(const [name,pass] of Object.entries(report.checks)){
+    const li=document.createElement('li');li.textContent=`${pass?'PASS':'FAIL'} · ${name.replaceAll('_',' ')}`;
+    li.className=pass?'pass':'fail';el('checks').appendChild(li);
+  }
+  el('error').textContent=report.error||'';
+  el('source').textContent=report.route.ravensberg?
+    `${data.map.source.name} · ${data.map.source.license} · snapshot ${data.map.source.retrieved}. No online tiles or services are used.`:
+    'Legacy open-water world: no surveyed shoreline or island coverage is claimed for this route.';
+  draw();
+}
+function limits(list){
+  if(!list.length)list=[[0,0],[10,10]];
+  return list.reduce((b,p)=>({minX:Math.min(b.minX,p[0]),maxX:Math.max(b.maxX,p[0]),
+    minY:Math.min(b.minY,-p[1]),maxY:Math.max(b.maxY,-p[1])}),
+    {minX:Infinity,maxX:-Infinity,minY:Infinity,maxY:-Infinity});
+}
+data.reports.forEach((r,i)=>{const option=document.createElement('option');option.value=i;option.textContent=r.scenario;el('scenario').appendChild(option)});
+el('scenario').onchange=select;
+el('time').oninput=()=>{playing=false;el('play').textContent='Play';draw()};
+el('play').onclick=()=>{playing=!playing;previous=0;clock=0;el('play').textContent=playing?'Pause':'Play'};
+el('restart').onclick=()=>{el('time').value=0;clock=0;draw()};
+el('zoom').onclick=()=>{entire=!entire;el('zoom').textContent=entire?'Zoom to route':'Show entire map';draw()};
+function tick(now){
+  if(playing&&(report.samples||[]).length>1){
+    if(previous)clock+=(now-previous)/1000*Number(el('speed').value);
+    const samples=report.samples;let index=Number(el('time').value);
+    while(index<samples.length-1&&clock>=samples[index+1].time-samples[index].time){
+      clock-=Math.max(0,samples[index+1].time-samples[index].time);index++;
+    }
+    if(Number(el('time').value)!==index){el('time').value=index;draw()}
+    if(index===samples.length-1){playing=false;el('play').textContent='Play'}
+  }
+  previous=now;requestAnimationFrame(tick);
+}
+el('download').onclick=()=>{
+  const blob=new Blob(['<!doctype html>\n'+document.documentElement.outerHTML],{type:'text/html'});
+  el('download').href=URL.createObjectURL(blob);
+};
+select();requestAnimationFrame(tick);
+</script></body></html>

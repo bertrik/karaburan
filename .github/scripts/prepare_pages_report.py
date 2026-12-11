@@ -155,6 +155,16 @@ def prepare(report_dir, output, run, jazzy_report_dir=None):
             shutil.copyfile(path, output / path.name)
         job_reports = {'gazebo_simulation': counts} if counts else {}
     document = embed_evidence(document, files)
+    # Combining CI jobs regenerates HTML from JUnit, so reattach the standalone
+    # replay copied from the Gazebo artifact instead of losing its player.
+    replay_path = output / 'gps-replay.html'
+    if replay_path.is_file() and 'id="gps-replay"' not in document:
+        replay = html.escape(replay_path.read_text(encoding='utf-8'), quote=True)
+        document = insert_before_body_end(document, (
+            '<section id="gps-replay"><h1>GPS map replay</h1>'
+            '<p><a download href="gps-replay.html">Download standalone HTML replay</a></p>'
+            f'<iframe title="GPS map replay" srcdoc="{replay}" '
+            'style="width:100%;height:1150px;border:0"></iframe></section>'))
     stamp = datetime.fromisoformat(run['updated_at'].replace('Z', '+00:00'))
     zip_name = f'test-results-{stamp:%Y%m%d%H%M%S}.zip'
     conclusion = run.get('conclusion') or 'unknown'
@@ -173,6 +183,10 @@ def prepare(report_dir, output, run, jazzy_report_dir=None):
         evidence_link = ' | <a href="#evidence">Evidence images</a>'
     elif 'id="additional-evidence"' in document:
         evidence_link = ' | <a href="#additional-evidence">Evidence images</a>'
+    replay_link = ''
+    if 'id="gps-replay"' in document:
+        replay_link = (' | <a download href="gps-replay.html">Download GPS replay</a>'
+                       ' | <a href="#gps-replay">GPS map replay</a>')
     download_link = (f'<a download href="{quote(zip_name)}" style="font-weight:bold">'
                      'Download ZIP</a>')
     job_rows = ''.join(
@@ -196,7 +210,7 @@ def prepare(report_dir, output, run, jazzy_report_dir=None):
       Started: {html.escape(run['run_started_at'])}; completed: {html.escape(run['updated_at'])}</p>
       <p>{download_link}
       | <a href="{html.escape(run['html_url'], quote=True)}">Source build and artifacts</a>
-      {evidence_link}</p><ul>{jobs}</ul>
+      {evidence_link}{replay_link}</p><ul>{jobs}</ul>
       <details><summary>JUnit files and plain-text logs</summary><ul>{source_links}</ul></details>
       </section>'''
     body = re.search(r'<body\b[^>]*>', document, re.IGNORECASE)

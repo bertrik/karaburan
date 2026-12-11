@@ -39,6 +39,7 @@
     };
     status.addTo(map);
     let initialized = false;
+    let located = false;
 
     async function refresh() {
       try {
@@ -51,6 +52,10 @@
         track.setLatLngs(state.track);
         plan.setLatLngs(state.plan);
         if (state.position) {
+          if (!located) {
+            map.setView(state.position, 18);
+            located = true;
+          }
           position.setLatLng(state.position).addTo(map);
           status.element.textContent =
             `GPS ${state.position[0].toFixed(6)}, ${state.position[1].toFixed(6)}`;

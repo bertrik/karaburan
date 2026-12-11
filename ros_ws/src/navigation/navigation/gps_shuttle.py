@@ -2,22 +2,13 @@ import math
 
 from geographic_msgs.msg import GeoPose
 from nav2_msgs.action import FollowGPSWaypoints
+from navigation.gps_routes import FOUR_POINT_ROUTE, SHUTTLE_ROUTE
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.signals import SignalHandlerOptions
 
 
-SHUTTLE_ROUTE = [
-    (52.018599, 4.708720),
-    (52.018962, 4.708961),
-]
-FOUR_POINT_ROUTE = [
-    (52.042296, 4.747545),
-    (52.042648, 4.748077),
-    (52.042143, 4.748323),
-    (52.041718, 4.747608),
-]
 MAX_ADDITIONAL_LOOPS = (2 ** 32) - 1
 
 
