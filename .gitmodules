@@ -1,3 +1,0 @@
-[submodule "ros_ws/src/mpu9250"]
-	path = ros_ws/src/mpu9250
-	url = https://github.com/slgrobotics/mpu9250.git

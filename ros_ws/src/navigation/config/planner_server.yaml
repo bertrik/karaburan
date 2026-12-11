@@ -32,6 +32,9 @@
     ros__parameters:
       global_frame: map
       robot_base_frame: base_link
+      # Planning is on demand; avoid refreshing a million-cell grid at 5 Hz.
+      update_frequency: 1.0
+      publish_frequency: 1.0
       rolling_window: true
       width: 100
       height: 100

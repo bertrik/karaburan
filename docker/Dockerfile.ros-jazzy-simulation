@@ -17,6 +17,8 @@ RUN apt-get update \
         python3-easydict python3-serial python3-smbus2 \
         ros-jazzy-geographic-msgs ros-jazzy-navigation2 ros-jazzy-nav2-bringup \
         ros-jazzy-robot-localization ros-jazzy-slam-toolbox \
+        ros-jazzy-imu-filter-madgwick \
+        ros-jazzy-rmw-cyclonedds-cpp \
         ros-jazzy-ros-gz ros-jazzy-rosbag2-storage-mcap \
         ros-jazzy-rosidl-default-generators \
         xvfb xauth mesa-utils libgl1-mesa-dri \

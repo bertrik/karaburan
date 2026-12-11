@@ -509,7 +509,9 @@ def main(args=None):
     node = ReverseArcController()
     from navigation.on_demand_planner import OnDemandPlanner
     planner = OnDemandPlanner(use_sim_time=node.get_parameter('use_sim_time').value)
-    executor = MultiThreadedExecutor(num_threads=4)
+    # One worker can handle a planning request while the other forwards commands.
+    # Extra Python workers add GIL contention on the Pi without parallel execution.
+    executor = MultiThreadedExecutor(num_threads=2)
     executor.add_node(node)
     executor.add_node(planner)
     try:

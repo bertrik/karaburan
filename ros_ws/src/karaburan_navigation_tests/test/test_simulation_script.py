@@ -75,7 +75,9 @@ def test_teardown_kills_a_gazebo_child_after_its_launch_parent_exits(tmp_path):
         while True:
             try:
                 state = child_status.read_text().split()[2]
-            except FileNotFoundError:
+            except (FileNotFoundError, ProcessLookupError):
+                # procfs can return ENOENT on open or ESRCH on read if the
+                # process disappears between these operations.
                 break
             if state == 'Z':
                 break

@@ -17,8 +17,6 @@ jobs:
           apt-get update
           apt-get install --no-install-recommends --yes ca-certificates git
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - uses: ros-tooling/setup-ros@v0.7
         with:
           required-ros-distributions: jazzy
@@ -34,8 +32,6 @@ jobs:
       - uses: ros-tooling/action-ros-ci@v0.3
         id: ros_ci
         with:
-          # The upstream MPU9250 package has no tests or tests_require. Use
-          # pytest consistently, including its supported empty-suite handling.
           colcon-defaults: |
             {
               "test": {"python-testing": "pytest"}
@@ -48,7 +44,7 @@ jobs:
             karaburan_ui
             karaburan_simulation
             karaburan_navigation_tests
-            mpu9250
+            icm20948
             tempreader
             lidar
             sonar
@@ -78,8 +74,6 @@ jobs:
       pages: read
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - name: Test repository-independent report links
         run: node --test .github/scripts/test_report_links.cjs
       - name: Test combined report tooling

@@ -1,4 +1,5 @@
 .*
+*.log
 !.github/
 !.github/**
 ros_ws/log/*
