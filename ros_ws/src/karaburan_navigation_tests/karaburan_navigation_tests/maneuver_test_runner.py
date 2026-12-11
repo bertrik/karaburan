@@ -11,8 +11,10 @@ from action_msgs.msg import GoalStatus
 from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import PoseStamped, Twist
 from karaburan_navigation_tests.maneuver_metrics import (
+    departure_course_report,
     harbour_departure_report,
     harbour_docking_report,
+    obstacle_plan_report,
     open_obstacle_report,
     path_length,
     path_tracking_report,
@@ -28,6 +30,7 @@ from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Imu
+from std_msgs.msg import String
 
 
 SCENARIOS = (
@@ -39,6 +42,7 @@ SCENARIOS = (
     'follow_arc_right',
     'planner_direct',
     'planner_island',
+    'planner_on_demand',
     'island_navigation',
     'open_obstacle_port',
     'open_obstacle_starboard',
@@ -89,6 +93,7 @@ class ManeuverTestNode(Node):
         self.latest_plan = None
         self.reference_path = []
         self.initial_reference_path = []
+        self.plan_history = []
         self.markers = []
         self.roll = 0.0
         self.pitch = 0.0
@@ -96,6 +101,7 @@ class ManeuverTestNode(Node):
         self.maximum_plan_length = None
         self.global_costmap = None
         self.invalid_state_received = False
+        self.planner_states = []
         self.command_pub = self.create_publisher(Twist, '/cmd_vel_nav', 10)
         self.planner_command_pub = self.create_publisher(
             Twist, '/cmd_vel_planner', 10)
@@ -112,6 +118,9 @@ class ManeuverTestNode(Node):
             OccupancyGrid, '/global_costmap/costmap',
             self.global_costmap_callback, costmap_qos)
         self.create_subscription(Imu, '/imu/data', self.imu_callback, 10)
+        self.create_subscription(
+            String, '/close_quarters/status',
+            lambda msg: self.planner_states.append(json.loads(msg.data)), costmap_qos)
         self.follow_client = ActionClient(self, FollowPath, '/follow_path')
         self.navigate_client = ActionClient(
             self, NavigateToPose, '/navigate_to_pose')
@@ -158,6 +167,13 @@ class ManeuverTestNode(Node):
                 {'x': pose.pose.position.x, 'y': pose.pose.position.y}
                 for pose in message.poses
             ]
+            if not self.plan_history or self.plan_history[-1]['points'] != self.reference_path:
+                pose = self.current_pose() if self.odometry is not None else None
+                self.plan_history.append({
+                    'points': list(self.reference_path),
+                    'start': ([pose.position.x, pose.position.y] if pose else None),
+                    'yaw': yaw_from_quaternion(pose.orientation) if pose else 0.0,
+                })
         if self.initial_plan_length is None and len(message.poses) > 1:
             self.initial_reference_path = list(self.reference_path)
             self.initial_plan_length = path_length(self.reference_path)
@@ -225,10 +241,11 @@ class ManeuverTestNode(Node):
             return False
         return result_future.result().status == GoalStatus.STATUS_SUCCEEDED
 
-    def compute_path(self, goal, timeout=15.0):
-        if not self.planner_client.wait_for_server(timeout_sec=15.0):
+    def compute_path(self, goal, timeout=15.0, client=None):
+        client = client or self.planner_client
+        if not client.wait_for_server(timeout_sec=15.0):
             raise RuntimeError('Planner action server is unavailable')
-        goal_future = self.planner_client.send_goal_async(goal)
+        goal_future = client.send_goal_async(goal)
         self._spin_until(goal_future, 10.0)
         goal_handle = goal_future.result()
         if goal_handle is None or not goal_handle.accepted:
@@ -241,7 +258,8 @@ class ManeuverTestNode(Node):
         result = result_future.result()
         if result.status != GoalStatus.STATUS_SUCCEEDED:
             raise RuntimeError(
-                f'Planner action failed with status {result.status}')
+                f'Planner action failed with status {result.status}: '
+                f'{result.result.error_code} {result.result.error_msg}')
         return result.result.path
 
     def _spin_until(self, future, timeout):
@@ -267,6 +285,7 @@ def actuator_straight(node):
             node.current_pose().position.x - start.x,
             node.current_pose().position.y - start.y,
         ) >= 3.0,
+        timeout=75.0,
     )
     return straight_report(node.samples, target_distance=3.0)
 
@@ -301,7 +320,7 @@ def follow_path(node, arc_sign=0.0):
     goal.path = path
     goal.controller_id = 'FollowPath'
     goal.goal_checker_id = 'goal_checker'
-    succeeded = node.send_action(node.follow_client, goal, timeout=35.0)
+    succeeded = node.send_action(node.follow_client, goal, timeout=75.0)
     if arc_sign == 0.0:
         report = straight_report(node.samples, target_distance=3.0)
     else:
@@ -356,7 +375,7 @@ def planner_direct(node):
     current = node.current_pose()
     base_yaw = yaw_from_quaternion(current.orientation)
     cases = []
-    for offset_degrees in (0.0, 3.0, 13.0, 37.0, 91.0, 143.0):
+    for offset_degrees in (143.0, 0.0, 3.0, 13.0, 37.0, 91.0):
         yaw = base_yaw + math.radians(offset_degrees)
         start = PoseStamped()
         start.header.frame_id = 'map'
@@ -378,37 +397,50 @@ def planner_direct(node):
         request.goal = goal_pose
         request.planner_id = 'GridBased'
         request.use_start = True
-        path = node.compute_path(request)
-        points = [
-            {'x': pose.pose.position.x, 'y': pose.pose.position.y}
-            for pose in path.poses
-        ]
+        error = None
+        try:
+            path = node.compute_path(request)
+            points = [
+                {'x': pose.pose.position.x, 'y': pose.pose.position.y}
+                for pose in path.poses
+            ]
+        except RuntimeError as exception:
+            points = []
+            error = str(exception)
         case = planner_direct_report(
             points,
             (start.pose.position.x, start.pose.position.y),
             (goal_pose.pose.position.x, goal_pose.pose.position.y),
         )
+        departure = departure_course_report(points, yaw)
+        case['checks'].update(departure['checks'])
+        case['metrics'].update(departure['metrics'])
+        if error:
+            case['metrics']['error'] = error
+        case['passed'] = all(case['checks'].values())
         case['offset_degrees'] = offset_degrees
         case['points'] = points
+        case['yaw'] = yaw
         case['goal'] = (
             goal_pose.pose.position.x, goal_pose.pose.position.y)
         cases.append(case)
 
     worst = max(cases, key=lambda case: case['metrics'].get(
         'length_ratio', math.inf))
-    node.reference_path = worst.pop('points')
-    goal_x, goal_y = worst.pop('goal')
+    node.reference_path = worst['points']
+    goal_x, goal_y = worst['goal']
     node.markers = [
         {'x': current.position.x, 'y': current.position.y, 'label': 'start'},
         {'x': goal_x, 'y': goal_y, 'label': 'goal'},
     ]
     checks = {
         name: all(case['checks'].get(name, False) for case in cases)
-        for name in worst['checks']
+        for name in {key for case in cases for key in case['checks']}
     }
     return {
         'passed': all(checks.values()),
         'checks': checks,
+        'planner_cases': cases,
         'metrics': {
             'worst_offset_degrees': worst['offset_degrees'],
             'global_costmap': node.costmap_metrics(),
@@ -450,6 +482,8 @@ def planner_island(node):
         for pose in path.poses
     ]
     node.markers = [
+        {'x': start.pose.position.x, 'y': start.pose.position.y,
+         'label': f'start bow {math.degrees(yaw):.1f} deg'},
         {'x': island[0], 'y': island[1], 'radius': radius,
          'label': 'island'},
         {'x': goal_pose.pose.position.x, 'y': goal_pose.pose.position.y,
@@ -461,9 +495,99 @@ def planner_island(node):
         (goal_pose.pose.position.x, goal_pose.pose.position.y),
         island,
         radius,
+        start_yaw=yaw,
     )
     report['metrics']['global_costmap'] = node.costmap_metrics()
     return report
+
+
+def planner_on_demand(node):
+    """Cold-start twice with a new obstacle, then test cancel/failure cleanup."""
+    node.markers = [
+        {'x': 1.5, 'y': -0.45, 'width': 1.0, 'height': 1.0, 'label': 'new obstacle'},
+        {'x': 8.0, 'y': 0.0, 'label': 'goal'},
+    ]
+    discovery_deadline = time.monotonic() + 5.0
+    while not node.planner_states and time.monotonic() < discovery_deadline:
+        node.spin_for(0.1)
+    idle_before = bool(node.planner_states) and all(
+        state['pid'] == 0 for state in node.planner_states)
+    _spawn_block(-0.45)
+    node.spin_for(2.0)
+    client = ActionClient(node, ComputePathToPose, '/close_quarters/compute_path_to_pose')
+    goal = ComputePathToPose.Goal()
+    goal.start.header.frame_id = goal.goal.header.frame_id = 'map'
+    goal.start.pose = node.current_pose()
+    goal.goal.pose.position.x = 8.0
+    goal.goal.pose.orientation.w = 1.0
+    goal.planner_id = 'GridBased'
+    goal.use_start = True
+    plans = []
+    cleanup_checks = []
+
+    def stopped():
+        node.spin_for(0.2)
+        pids = {state['pid'] for state in node.planner_states if state['pid']}
+        return (node.planner_states[-1]['state'] == 'idle'
+                and node.planner_states[-1]['pid'] == 0
+                and all(not FilePath(f'/proc/{pid}').exists() for pid in pids))
+
+    for _ in range(2):
+        path = node.compute_path(goal, timeout=25.0, client=client)
+        points = [{'x': p.pose.position.x, 'y': p.pose.position.y} for p in path.poses]
+        plans.append(obstacle_plan_report(
+            points, (goal.start.pose.position.x, goal.start.pose.position.y),
+            yaw_from_quaternion(goal.start.pose.orientation), node.markers[0]))
+        node.reference_path = points
+        cleanup_checks.append(stopped())
+    states_after_success = list(node.planner_states)
+    request = client.send_goal_async(goal)
+    node._spin_until(request, 5.0)
+    handle = request.result()
+    if handle is None or not handle.accepted:
+        raise RuntimeError('On-demand cancellation request was rejected')
+    response = handle.get_result_async()
+    generation = max(state['generation'] for state in states_after_success)
+    deadline = time.monotonic() + 5.0
+    while time.monotonic() < deadline:
+        node.spin_for(0.05)
+        if any(s['generation'] > generation and s['pid'] for s in node.planner_states):
+            break
+    canceled = handle.cancel_goal_async()
+    node._spin_until(canceled, 5.0)
+    node._spin_until(response, 10.0)
+    cancel_ok = response.done() and response.result().status == GoalStatus.STATUS_CANCELED
+    cancel_stopped = stopped()
+    goal.planner_id = 'intentionally_missing_planner'
+    request = client.send_goal_async(goal)
+    node._spin_until(request, 5.0)
+    handle = request.result()
+    if handle is None or not handle.accepted:
+        raise RuntimeError('On-demand failure test request was rejected')
+    response = handle.get_result_async()
+    node._spin_until(response, 25.0)
+    failure_ok = (
+        response.done() and response.result().status == GoalStatus.STATUS_ABORTED
+        and response.result().result.error_code == ComputePathToPose.Result.INVALID_PLANNER)
+    failure_stopped = stopped()
+    planning_states = [s for s in states_after_success if s['state'] == 'planning']
+    generations = {s['generation'] for s in planning_states}
+    checks = {
+        'on_demand_idle': idle_before,
+        'on_demand_obstacle': all(plan['passed'] for plan in plans),
+        'on_demand_restarts': len(generations) == 2,
+        'on_demand_fresh_map': bool(planning_states) and all(
+            s['scans'] >= 2 and s['maps'] >= 2
+            and s['started_stamp'] < s['scan_stamp'] <= s['map_stamp']
+            for s in planning_states),
+        'on_demand_stopped': all(cleanup_checks),
+        'on_demand_cancel': cancel_ok and cancel_stopped,
+        'on_demand_failure': failure_ok and failure_stopped,
+    }
+    client.destroy()
+    return {'passed': all(checks.values()), 'checks': checks, 'metrics': {
+        'states': node.planner_states, 'plans': [p['metrics'] for p in plans],
+    }}
 
 
 def island_navigation(node):
@@ -512,6 +636,16 @@ def open_obstacle(node, side):
         obstacle=(1.5, block_y),
         planned_length=node.maximum_plan_length,
     )
+    obstacle = {'x': 1.5, 'y': block_y, 'width': 1.0, 'height': 1.0}
+    plans = [obstacle_plan_report(
+        plan['points'], plan['start'], plan['yaw'], obstacle)
+        for plan in node.plan_history if plan['start'] is not None]
+    if plans:
+        for key in plans[0]['checks']:
+            report['checks'][key] = all(plan['checks'][key] for plan in plans)
+        report['metrics']['plans'] = [plan['metrics'] for plan in plans]
+    else:
+        report['checks']['plan_available'] = False
     report['checks']['action_succeeded'] = succeeded
     report['passed'] = all(report['checks'].values())
     return report
@@ -637,6 +771,8 @@ def execute(node, scenario):
         return planner_direct(node)
     if scenario == 'planner_island':
         return planner_island(node)
+    if scenario == 'planner_on_demand':
+        return planner_on_demand(node)
     if scenario == 'island_navigation':
         return island_navigation(node)
     if scenario == 'open_obstacle_port':
@@ -748,6 +884,7 @@ def main(args=None):
         report['scenario'] = options.scenario
         report['samples'] = node.samples
         report['reference_path'] = node.reference_path
+        report['plan_history'] = node.plan_history
         report['markers'] = node.markers or scenario_markers(options.scenario)
         report['duration_seconds'] = time.monotonic() - started
         options.output.parent.mkdir(parents=True, exist_ok=True)

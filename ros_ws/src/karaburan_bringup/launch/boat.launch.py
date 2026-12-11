@@ -30,7 +30,8 @@ def generate_launch_description():
     )
     instrument_arguments = instrument_launch_arguments()
     declarations = recording_argument_declarations('/data/karaburan/bags')
-    declarations += instrument_argument_declarations(lidar_default='true')
+    declarations += instrument_argument_declarations(
+        lidar_default='true', icm20948_default='true')
     declarations += [
         DeclareLaunchArgument(
             'fix_status_override_enabled',
@@ -52,12 +53,6 @@ def generate_launch_description():
         ),
     ]
 
-    mpu9250_config = os.path.join(
-        get_package_share_directory('karaburan_bringup'),
-        'config',
-        'mpu9250.yaml',
-    )
-
     return LaunchDescription(declarations + [
         _include('gpsd_client', 'gpsd_client-launch.py'),
         Node(
@@ -75,13 +70,6 @@ def generate_launch_description():
             'serial_port': LaunchConfiguration('motor_serial_port'),
             'baud_rate': LaunchConfiguration('motor_baud_rate'),
         }),
-        Node(
-            package='mpu9250',
-            executable='mpu9250',
-            name='mpu9250',
-            output='screen',
-            parameters=[mpu9250_config],
-        ),
         _include('navigation', 'nav2_stack.launch.py', {'use_sim_time': 'false'}),
         _include(
             'karaburan_bringup',

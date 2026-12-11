@@ -4,9 +4,13 @@ All instruments default to disabled so this launch file is safe on systems witho
 attached hardware, including the simulator and CI containers.
 """
 
+import os
+
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -14,6 +18,10 @@ from launch_ros.parameter_descriptions import ParameterValue
 
 def generate_launch_description():
     return LaunchDescription([
+        DeclareLaunchArgument('icm20948_enabled', default_value='false'),
+        DeclareLaunchArgument('icm20948_bus', default_value='1'),
+        DeclareLaunchArgument('icm20948_address', default_value='105'),
+        DeclareLaunchArgument('icm20948_rate_hz', default_value='30.0'),
         DeclareLaunchArgument('temperature_enabled', default_value='false'),
         DeclareLaunchArgument('temperature_sensor_id', default_value='28.C23646D48524'),
         DeclareLaunchArgument('temperature_sensor_id_2', default_value='28.5CD456B5013C'),
@@ -26,6 +34,16 @@ def generate_launch_description():
         DeclareLaunchArgument('tof_rate_hz', default_value='20.0'),
         DeclareLaunchArgument('bt785_enabled', default_value='false'),
         DeclareLaunchArgument('bt785_device', default_value='D3:01:01:02:2F:C6'),
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(
+                get_package_share_directory('karaburan_bringup'), 'launch', 'imu.launch.py')),
+            condition=IfCondition(LaunchConfiguration('icm20948_enabled')),
+            launch_arguments={
+                'i2c_bus': LaunchConfiguration('icm20948_bus'),
+                'i2c_address': LaunchConfiguration('icm20948_address'),
+                'rate_hz': LaunchConfiguration('icm20948_rate_hz'),
+            }.items(),
+        ),
         Node(
             package='tempreader',
             executable='tempreaderNode',

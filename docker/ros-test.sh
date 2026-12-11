@@ -12,6 +12,8 @@ colcon test --event-handlers console_direct+
 colcon test-result --verbose
 ros2 launch karaburan_bringup storage.launch.py --show-args >/tmp/storage-args.txt
 ros2 launch karaburan_bringup measurement_instruments.launch.py --show-args >/tmp/instrument-args.txt
+ros2 launch icm20948 icm20948.launch.py --show-args >/tmp/icm20948-args.txt
+ros2 launch karaburan_bringup imu.launch.py --show-args >/tmp/imu-args.txt
 ros2 launch boatcontrol boatcontrol.launch.py --show-args >/tmp/boatcontrol-args.txt
 ros2 launch navigation nav2_stack.launch.py --show-args >/tmp/navigation-args.txt
 ros2 launch karaburan_ui leaflet_map.launch.py --show-args >/tmp/leaflet-map-args.txt
@@ -27,7 +29,8 @@ for executable in \
     "tempreader tempreaderNode" \
     "sonar sonar_node" \
     "lidar lidar_node" \
-    "mpu9250 mpu9250" \
+    "icm20948 icm20948_node" \
+    "imu_filter_madgwick imu_filter_madgwick_node" \
     "vl53l0x vl53l0x_node" \
     "bt785 bt785_node" \
     "navigation gps_shuttle" \

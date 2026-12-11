@@ -3,10 +3,21 @@ import math
 import xml.etree.ElementTree as ElementTree
 
 from karaburan_navigation_tests.maneuver_report import (
+    _bounds,
     generate_report,
     main,
     scenario_layer,
 )
+
+
+def test_plot_preserves_metres_and_hull_aspect_ratio():
+    for points in (
+        [{'x': 0.0, 'y': 0.0}, {'x': 30.0, 'y': 0.0}],
+        [{'x': 0.0, 'y': 0.0}, {'x': 0.0, 'y': 30.0}],
+    ):
+        min_x, max_x, min_y, max_y = _bounds(points)
+        assert math.isclose(630.0 / (max_x - min_x),
+                            310.0 / (max_y - min_y))
 
 
 def write_result(root, scenario, passed):

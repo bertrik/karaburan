@@ -34,9 +34,13 @@ def recording_launch_arguments(*, bag_prefix, use_sim_time):
     }
 
 
-def instrument_argument_declarations(*, lidar_default='false'):
+def instrument_argument_declarations(*, lidar_default='false', icm20948_default='false'):
     """Declare optional physical-instrument arguments."""
     return [
+        DeclareLaunchArgument('with_icm20948', default_value=icm20948_default),
+        DeclareLaunchArgument('icm20948_bus', default_value='1'),
+        DeclareLaunchArgument('icm20948_address', default_value='105'),
+        DeclareLaunchArgument('icm20948_rate_hz', default_value='30.0'),
         DeclareLaunchArgument('with_temperature', default_value='false'),
         DeclareLaunchArgument('temperature_sensor_id', default_value='28.C23646D48524'),
         DeclareLaunchArgument('temperature_sensor_id_2', default_value='28.5CD456B5013C'),
@@ -55,6 +59,10 @@ def instrument_argument_declarations(*, lidar_default='false'):
 def instrument_launch_arguments():
     """Map top-level instrument arguments to measurement_instruments.launch.py."""
     return {
+        'icm20948_enabled': LaunchConfiguration('with_icm20948'),
+        'icm20948_bus': LaunchConfiguration('icm20948_bus'),
+        'icm20948_address': LaunchConfiguration('icm20948_address'),
+        'icm20948_rate_hz': LaunchConfiguration('icm20948_rate_hz'),
         'temperature_enabled': LaunchConfiguration('with_temperature'),
         'temperature_sensor_id': LaunchConfiguration('temperature_sensor_id'),
         'temperature_sensor_id_2': LaunchConfiguration('temperature_sensor_id_2'),

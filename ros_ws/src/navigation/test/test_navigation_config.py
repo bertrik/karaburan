@@ -19,19 +19,32 @@ def test_runtime_rates_and_ranges_match_boat_hardware():
 
 def test_navigation_uses_external_slam_lifecycle_and_shortest_path_planner():
     planner = (CONFIG_DIR / 'planner_server.yaml').read_text()
+    close_quarters = (CONFIG_DIR / 'planner_close_quarters.yaml').read_text()
     boat_bt = (CONFIG_DIR / 'navigate_to_pose_boat.xml').read_text()
     launch = (LAUNCH_DIR / 'nav2_stack.launch.py').read_text()
     managed_nodes_start = launch.index("'node_names': [")
     managed_nodes_end = launch.index(']', managed_nodes_start)
     managed_nodes = launch[managed_nodes_start:managed_nodes_end]
 
-    assert 'nav2_navfn_planner::NavfnPlanner' in planner
+    assert 'nav2_smac_planner::SmacPlannerHybrid' in planner
     assert 'nav2_theta_star_planner::ThetaStarPlanner' not in planner
-    assert 'nav2_smac_planner::SmacPlannerHybrid' not in planner
-    assert 'motion_model_for_search' not in planner
-    assert 'use_astar: true' in planner
+    assert 'motion_model_for_search: "DUBIN"' in planner
+    assert 'minimum_turning_radius: 2.0' in planner
+    assert 'minimum_turning_radius: 1.0' in close_quarters
+    assert 'planner_plugins: ["GridBased"]' in planner
+    assert 'allow_primitive_interpolation: true' in planner
+    assert 'angle_quantization_bins: 100' in planner
+    assert 'angle_quantization_bins: 72' in close_quarters
+    assert 'resolution: 0.2' in close_quarters
+    assert "namespace='close_quarters'" not in launch
+    assert 'planner_close_quarters.yaml' in (PACKAGE_DIR / 'setup.py').read_text()
+    reverse = (PACKAGE_DIR / 'navigation' / 'reverse_arc_controller.py').read_text()
+    assert 'OnDemandPlanner(' in reverse
+    assert 'MultiThreadedExecutor' in reverse
+    assert "'close_quarters/planner_server'," not in managed_nodes
+    assert 'analytic_expansion_max_length: 40.0' in planner
+    assert 'smooth_path: false' in planner
     assert 'allow_unknown: true' in planner
-    assert 'use_final_approach_orientation: false' in planner
     assert "'use_lifecycle_manager': 'true'" in launch
     assert managed_nodes.index("'slam_toolbox',") < managed_nodes.index("'planner_server',")
     assert "'default_nav_to_pose_bt_xml': navigate_to_pose_bt" in launch
@@ -40,6 +53,8 @@ def test_navigation_uses_external_slam_lifecycle_and_shortest_path_planner():
     assert 'backup_speed="0.20"' in boat_bt
     assert 'time_allowance="25.0"' in boat_bt
     assert '<Sequence name="NavigatePlannedRoute">' in boat_bt
+    assert '<Fallback name="PlanForwardBeforeReversing">' in boat_bt
+    assert 'server_name="/close_quarters/compute_path_to_pose"' in boat_bt
     assert '<PipelineSequence' not in boat_bt
     assert '<RateController' not in boat_bt
 
@@ -49,7 +64,7 @@ def test_global_costmap_fits_raspberry_pi_memory_budget():
 
     assert 'width: 100' in planner
     assert 'height: 100' in planner
-    assert 'resolution: 0.2' in planner
+    assert 'resolution: 0.1' in planner
 
 
 def test_lidar_obstacles_feed_both_costmaps_and_controller():
@@ -65,10 +80,11 @@ def test_lidar_obstacles_feed_both_costmaps_and_controller():
     assert 'clearing: true' in controller
     assert 'max_obstacle_height: 2.0' in controller
     assert 'RegulatedPurePursuitController' in controller
-    assert 'nav2_controller::SimpleProgressChecker' in controller
-    assert 'movement_time_allowance: 5.0' in controller
-    assert 'yaw_goal_tolerance: 0.7' in controller
-    assert 'use_rotate_to_heading: false' in controller
+    assert 'nav2_controller::PoseProgressChecker' in controller
+    assert 'required_movement_angle: 0.08' in controller
+    assert 'movement_time_allowance: 10.0' in controller
+    assert 'yaw_goal_tolerance: 0.10' in controller
+    assert 'use_rotate_to_heading: true' in controller
     assert 'allow_reversing: false' in controller
     assert 'lookahead_dist: 1.0' in controller
     assert 'max_robot_pose_search_dist: 2.0' in controller

@@ -1,5 +1,5 @@
 name: ROS2 Jazzy Build
-on: push
+on: [push, workflow_dispatch]
 
 permissions:
   contents: read
@@ -17,8 +17,6 @@ jobs:
           apt-get update
           apt-get install --no-install-recommends --yes ca-certificates git
       - uses: actions/checkout@v7
-        with:
-          submodules: recursive
       - uses: ros-tooling/setup-ros@v0.7
         with:
           required-ros-distributions: jazzy
@@ -33,6 +31,10 @@ jobs:
           rosdep update
       - uses: ros-tooling/action-ros-ci@v0.3
         with:
+          colcon-defaults: |
+            {
+              "test": {"python-testing": "pytest"}
+            }
           package-name: >-
             karaburan_msgs
             boatcontrol
@@ -41,10 +43,49 @@ jobs:
             karaburan_ui
             karaburan_simulation
             karaburan_navigation_tests
-            mpu9250
+            icm20948
             tempreader
             lidar
             sonar
             vl53l0x
             bt785
           target-ros2-distro: jazzy
+
+  gazebo_simulation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test repository-independent report links
+        run: node --test .github/scripts/test_report_links.cjs
+      - name: Build Gazebo and software-rendering test environment
+        run: docker build --pull -f docker/Dockerfile.ros-jazzy-simulation -t karaburan-simulation-test .
+      - name: Run the complete Gazebo navigation suite
+        run: |
+          mkdir -p simulation-results
+          docker run --rm --init --cpus=4 --memory=8g --shm-size=512m \
+            -v "$GITHUB_WORKSPACE/simulation-results:/results" \
+            karaburan-simulation-test
+      - name: Locate the single report directory
+        id: results
+        if: always()
+        run: |
+          result_dir="$(find simulation-results -mindepth 1 -maxdepth 1 -type d -name 'test-results-*' -print -quit)"
+          echo "directory=$result_dir" >> "$GITHUB_OUTPUT"
+      - name: Upload HTML, JUnit, logs and all evidence
+        if: always() && steps.results.outputs.directory != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: gazebo-navigation-results
+          path: ${{ steps.results.outputs.directory }}/
+          if-no-files-found: error
+      - name: Link the published report
+        if: always()
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const {writeReportLinks} = require('./.github/scripts/report_links.cjs');
+            await writeReportLinks({github, context, core});
