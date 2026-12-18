@@ -2,11 +2,14 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, LogInfo
+from launch.actions import (
+    DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, LogInfo, OpaqueFunction,
+)
 from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, FindExecutable, LaunchConfiguration, PathJoinSubstitution
-from launch_ros.actions import LifecycleNode, Node
+from launch_ros.actions import ComposableNodeContainer, LifecycleNode, LoadComposableNodes, Node
+from launch_ros.descriptions import ComposableNode
 from launch_ros.substitutions import FindPackageShare
 
 
@@ -68,11 +71,46 @@ def generate_launch_description():
     )
     use_sim_time = LaunchConfiguration('use_sim_time')
     slam_enabled = LaunchConfiguration('slam_enabled')
+    use_composition = LaunchConfiguration('use_composition')
     slam_file = os.path.join(
         get_package_share_directory('navigation'),
         'config',
         'slam_params.yaml'
     )
+
+    components = []
+    managers = []
+
+    def server(*, package, plugin, executable, **kwargs):
+        """Use identical parameters and command routing in both execution modes."""
+        components.append(ComposableNode(
+            package=package, plugin=plugin, name=kwargs['name'],
+            namespace=kwargs.get('namespace', ''),
+            parameters=kwargs.get('parameters', []),
+            remappings=kwargs.get('remappings', []),
+        ))
+        return LifecycleNode(
+            package=package, executable=executable,
+            condition=UnlessCondition(use_composition), **kwargs)
+
+    def manager(**kwargs):
+        """Keep the lifecycle order and failure detection unchanged in composition."""
+        managers.append((kwargs['parameters'], kwargs['condition']))
+        return GroupAction(
+            condition=UnlessCondition(use_composition), actions=[Node(**kwargs)])
+
+    def load_manager(context):
+        parameters = [values for values, condition in managers if condition.evaluate(context)]
+        assert len(parameters) == 1
+        return [LoadComposableNodes(
+            target_container='nav2_container',
+            composable_node_descriptions=[ComposableNode(
+                package='nav2_lifecycle_manager',
+                plugin='nav2_lifecycle_manager::LifecycleManager',
+                name='lifecycle_manager_navigation',
+                parameters=parameters[0] + [{'use_sim_time': use_sim_time}],
+            )],
+        )]
 
     nodes = [
         Node(
@@ -100,8 +138,9 @@ def generate_launch_description():
             condition=UnlessCondition(slam_enabled),
             output='screen'
         ),
-        LifecycleNode(
+        server(
             package='nav2_bt_navigator',
+            plugin='nav2_bt_navigator::BtNavigator',
             executable='bt_navigator',
             name='bt_navigator',
             namespace='',
@@ -111,8 +150,9 @@ def generate_launch_description():
             }],
             output='screen'
         ),
-        LifecycleNode(
+        server(
             package='nav2_controller',
+            plugin='nav2_controller::ControllerServer',
             executable='controller_server',
             name='controller_server',
             namespace='',
@@ -120,11 +160,11 @@ def generate_launch_description():
                 controller_yaml, {'use_sim_time': use_sim_time}
             ],
             remappings=[('/cmd_vel', '/cmd_vel_planner')],
-            arguments=['--ros-args', '--log-level', 'controller_server:=debug'],
             output='log'
         ),
-        LifecycleNode(
+        server(
             package='nav2_collision_monitor',
+            plugin='nav2_collision_monitor::CollisionMonitor',
             executable='collision_monitor',
             name='collision_monitor',
             namespace='',
@@ -140,8 +180,9 @@ def generate_launch_description():
             parameters=[reverse_arc_yaml, {'use_sim_time': use_sim_time}],
             output='screen',
         ),
-        LifecycleNode(
+        server(
             package='nav2_planner',
+            plugin='nav2_planner::PlannerServer',
             executable='planner_server',
             name='planner_server',
             namespace='',
@@ -150,8 +191,9 @@ def generate_launch_description():
             ],
             output='log'
         ),
-        LifecycleNode(
+        server(
             package='nav2_behaviors',
+            plugin='behavior_server::BehaviorServer',
             executable='behavior_server',
             name='behavior_server',
             namespace='',
@@ -159,16 +201,18 @@ def generate_launch_description():
             parameters=[behavior_yaml, {'use_sim_time': use_sim_time}],
             remappings=[('/cmd_vel', '/cmd_vel_planner')],
         ),
-        LifecycleNode(
+        server(
             package='nav2_waypoint_follower',
+            plugin='nav2_waypoint_follower::WaypointFollower',
             executable='waypoint_follower',
             name='waypoint_follower',
             namespace='',
             parameters=[{'use_sim_time': use_sim_time}],
             output='screen',
         ),
-        LifecycleNode(
+        server(
             package='nav2_smoother',
+            plugin='nav2_smoother::SmootherServer',
             executable='smoother_server',
             name='smoother_server',
             namespace='',
@@ -204,7 +248,7 @@ def generate_launch_description():
                 ('/imu', '/imu/data')
             ]
         ),
-        Node(
+        manager(
             package='nav2_lifecycle_manager',
             executable='lifecycle_manager',
             name='lifecycle_manager_navigation',
@@ -224,7 +268,7 @@ def generate_launch_description():
             }],
             condition=IfCondition(slam_enabled),
         ),
-        Node(
+        manager(
             package='nav2_lifecycle_manager',
             executable='lifecycle_manager',
             name='lifecycle_manager_navigation',
@@ -246,6 +290,10 @@ def generate_launch_description():
     ]
 
     launch_actions = [
+        DeclareLaunchArgument(
+            'use_composition', default_value='false',
+            description='Share a Nav2 component container to reduce CPU and memory overhead',
+        ),
         DeclareLaunchArgument(
             'use_sim_time',
             default_value='true',
@@ -273,6 +321,18 @@ def generate_launch_description():
             condition=IfCondition(slam_enabled),
         ),
     ]
-    return LaunchDescription(
-        launch_actions + nodes
-    )
+    return LaunchDescription(launch_actions + nodes + [
+        ComposableNodeContainer(
+            condition=IfCondition(use_composition),
+            name='nav2_container', namespace='',
+            package='rclcpp_components', executable='component_container_isolated',
+            # Keep sensor and localization callbacks ahead of heavy Nav2 work.
+            # Increasing niceness is unprivileged; bond timeouts stay unchanged.
+            prefix='nice -n 5',
+            # Costmaps are child nodes: LoadComposableNodes only forwards the
+            # server's parameters, so they also need the process-wide YAML.
+            parameters=[controller_yaml, planner_server_yaml],
+            composable_node_descriptions=components, output='screen',
+        ),
+        OpaqueFunction(function=load_manager, condition=IfCondition(use_composition)),
+    ])

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2025 Bertrik Sikken <bertrik@sikken.nl>
+from collections import deque
 import math
 import threading
 import time
@@ -59,24 +60,25 @@ class MysteryLidar:
     def __init__(self, device):
         self.serial = serial.Serial(device, baudrate=230400, timeout=None)
         self.extractor = FrameExtractor()
+        # Keep at most one rotation: older packets are superseded by newer angles.
+        self.frames = deque(maxlen=self.RAYS_PER_ROTATION // 16)
 
     def open(self) -> None:  # noqa: A003 - mirrors the serial-port API
         if not self.serial.is_open:
             self.serial.open()
 
     def poll(self) -> bytes | None:
-        poll_result = None
         num = self.serial.in_waiting
-        if num == 0:
-            # chill a bit and let bytes accumulate in the serial buffer
-            time.sleep(0.001)
-        else:
+        if num == 0 and not self.frames:
+            # Accumulate approximately one packet without 1000 idle wakeups/s.
+            time.sleep(0.005)
+        elif num:
             data = self.serial.read(num)
             for b in data:
                 result = self.extractor.process(b)
                 if result:
-                    poll_result = result
-        return poll_result
+                    self.frames.append(result)
+        return self.frames.popleft() if self.frames else None
 
     def close(self) -> None:
         self.serial.close()
@@ -86,7 +88,10 @@ class LidarNode(Node):
 
     def __init__(self):
         super().__init__('lidar')
-        self.declare_parameter('device', value='/dev/ttyUSB0')
+        self.declare_parameter('device', value=(
+            '/dev/serial/by-id/'
+            'usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0'
+        ))
         self.declare_parameter('topic', value='/scan')
         self.declare_parameter('frame_id', value='laser')
 
@@ -127,10 +132,15 @@ class LidarNode(Node):
         self.lidar.close()
 
     def process_frame(self, frame: bytes) -> None:
-        now = self.get_clock().now()
-
+        if len(frame) != FrameExtractor.FRAME_SIZE:
+            return
         fsa = (frame[6] + (frame[7] << 8)) / 64.0 - 640
         lsa = (frame[56] + (frame[57] << 8)) / 64.0 - 640
+        # A serial framing error can decode to a negative index beyond the
+        # range array. Discard this packet instead of killing the reader thread.
+        if not (0.0 <= fsa < 360.0 and 0.0 <= lsa <= 360.0):
+            return
+        now = self.get_clock().now()
         if lsa < fsa:
             lsa += 360.0
         step = (lsa - fsa) / 16
@@ -143,7 +153,7 @@ class LidarNode(Node):
             idx += 3
 
             ray = int(angle * MysteryLidar.RAYS_PER_ROTATION / 360)
-            if ray < MysteryLidar.RAYS_PER_ROTATION:
+            if 0 <= ray < MysteryLidar.RAYS_PER_ROTATION:
                 self.msg.ranges[-ray] = dist / 1000.0
                 self.msg.intensities[-ray] = float(intensity)
 

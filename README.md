@@ -61,12 +61,31 @@ their readings are published as follows:
 This currently works on My Machine TM (use the generic instructions at the top first):
 `colcon build && source install/setup.bash && ros2 launch karaburan_bringup boat.launch.py`
 
-Clone the repository with its MPU9250 driver reference, or initialise it after
-an existing clone:
+The boat launch starts the ICM-20948 on I2C bus 1 at address `0x69` at 30 Hz by default,
+matching the retired driver's configured publication frequency.
+It publishes `/imu/data_raw` and runs a six-axis Madgwick orientation filter
+for the navigation topic `/imu/data`. Disable both nodes with
+`with_icm20948:=false` when testing without the physical IMU. The former IMU
+driver and its calibration are no longer used.
+
+The physical boat launch uses Cyclone DDS and composes the seven Nav2 servers
+and their lifecycle manager into one isolated component container. Install
+`ros-jazzy-rmw-cyclonedds-cpp` and use the same middleware in diagnostic shells:
 
 ```bash
-git submodule update --init --recursive
+export RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+ros2 launch karaburan_bringup boat.launch.py
 ```
+
+For troubleshooting, `navigation_composition:=false` restores separate Nav2
+processes and `navigation_rmw:=rmw_fastrtps_cpp` selects Fast DDS. Neither is
+recommended for the Pi 3. See [Pi 3 runtime measurements](docs/development/pi3_boat_runtime.md)
+for the measured limits, resource settings, and deployment details.
+
+For the current configuration, the recommended upgrade is a Pi 5 with 1 GB RAM.
+CPU capacity is the measured bottleneck; extra RAM is optional reserve for
+larger maps, additional nodes, or future expansion. Prolonged outdoor operation
+with a growing map still needs validation.
 
 The physical boat enables LiDAR by default. Disable it explicitly with
 `with_lidar:=false` when the sensor is disconnected. The GPS status workaround
@@ -336,9 +355,29 @@ for segments awaiting upload and prevents the system disk from filling up.
 
 ### Optional measurement instruments
 
-The physical LiDAR driver is enabled by default for `boat.launch.py`; the other
-measurement drivers remain disabled. Configure the instruments connected to
-the boat as needed:
+The Raspberry Pi's ICM-20948 can publish raw acceleration and angular velocity
+on `/imu/data_raw` independently of the actuator stack:
+
+```bash
+ros2 launch icm20948 icm20948.launch.py
+```
+
+See [the ICM-20948 driver](ros_ws/src/icm20948/README.md) for I2C permissions,
+parameters, and message semantics. The optional instrument launch accepts
+`icm20948_enabled:=true`; top-level launches accept `with_icm20948:=true`.
+It is enabled by default on the boat and disabled by default in simulation.
+The instrument launch also runs the orientation filter for `/imu/data`;
+the standalone `icm20948` launch publishes raw data only.
+
+The physical LiDAR and ICM-20948 drivers are enabled by default for
+`boat.launch.py`; the additional measurement drivers remain disabled.
+
+The LiDAR defaults to the persistent CP2102 device path
+`/dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0`.
+Its serial driver retains the packets needed for the latest rotation, including
+bursts that arrive while the Pi is busy. Older packets are discarded to bound latency.
+
+Configure the instruments connected to the boat as needed:
 
 ```bash
 ros2 launch karaburan_bringup boat.launch.py \
@@ -349,7 +388,7 @@ ros2 launch karaburan_bringup boat.launch.py \
   with_sonar:=true \
   sonar_device:=D3:01:01:02:2F:C6 \
   with_lidar:=true \
-  lidar_device:=/dev/ttyUSB0 \
+  lidar_device:=/dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0 \
   with_tof:=true \
   tof_rate_hz:=20.0 \
   with_bt785:=true \

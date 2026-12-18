@@ -61,7 +61,9 @@
       global_frame: odom
       robot_base_frame: base_link
       update_frequency: 10.0
-      publish_frequency: 5.0
+      # Keep internal collision updates at 10 Hz; publish visualization and
+      # recovery snapshots less often to limit Python deserialization work.
+      publish_frequency: 2.0
       rolling_window: true
       width: 20
       height: 20

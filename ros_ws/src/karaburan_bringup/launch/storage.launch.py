@@ -29,6 +29,7 @@ PROFILES = {
         '/fix',
         '/fix/valid',
         '/imu/data',
+        '/imu/data_raw',
         '/odometry/filtered',
         '/odometry/gps',
         '/cmd_vel',

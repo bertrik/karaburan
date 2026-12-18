@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>icm20948</name>
+  <version>0.1.0</version>
+  <description>I2C accelerometer and gyroscope driver for the Karaburan ICM-20948.</description>
+  <maintainer email="mleegwt@users.noreply.github.com">pi</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_python</buildtool_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>python3-smbus2</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <test_depend>ament_flake8</test_depend>
+  <test_depend>python3-pytest</test_depend>
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
